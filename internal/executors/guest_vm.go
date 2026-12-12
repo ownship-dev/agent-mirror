@@ -35,6 +35,17 @@ func errNoGuestAgent(vmid string) error {
 	return fmt.Errorf("VM %s booted but its qemu-guest-agent does not answer; the image needs qemu-guest-agent installed and enabled (see the suggested images doc)", vmid)
 }
 
+func reportConsole(logLine LogFunc, vmid string, lines []string) {
+	if len(lines) == 0 {
+		logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "VM "+vmid+" printed nothing on its serial console")
+		return
+	}
+	logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "last lines of VM "+vmid+"'s console:")
+	for _, l := range lines {
+		logLine(agentv1.LogStream_LOG_STREAM_STDOUT, l)
+	}
+}
+
 // vmAgentPing is the guest agent answering over virtio-serial, not the network.
 func vmAgentPing(ctx context.Context, vmid string) error {
 	if out, err := qmOutput(ctx, "agent", vmid, "ping"); err != nil {
@@ -148,11 +159,13 @@ chown -R ` + vmUser + `: "$home/.ssh"`
 
 // Readiness waits; tests shorten them.
 var (
-	vmReadyTimeout   = 3 * time.Minute
-	vmRekeyAfter     = 45 * time.Second
-	vmShutdownWait   = "60"
-	vmIPCacheTTL     = 30 * time.Second
-	vmPollMaxBackoff = 3 * time.Second
+	vmReadyTimeout     = 3 * time.Minute
+	vmFirstBootTimeout = 10 * time.Minute
+	vmWaitNoticeEvery  = 30 * time.Second
+	vmRekeyAfter       = 45 * time.Second
+	vmShutdownWait     = "60"
+	vmIPCacheTTL       = 30 * time.Second
+	vmPollMaxBackoff   = 3 * time.Second
 )
 
 // vmSSHProbe checks that SSH with the pinned key reaches sudo in the guest.
@@ -244,7 +257,21 @@ func (g *vmGuest) Ready(ctx context.Context, vmid string) error {
 		return fmt.Errorf("VM SSH key: %w", err)
 	}
 	start := time.Now()
-	deadline := start.Add(vmReadyTimeout)
+	// A first boot installs the guest agent through cloud-init, often after snap seeding and an
+	// apt update, so it gets far longer than a restart.
+	firstBoot := !g.pinned(vmid)
+	timeout := vmReadyTimeout
+	if firstBoot {
+		timeout = vmFirstBootTimeout
+	}
+	deadline := start.Add(timeout)
+	logLine := vmLogFrom(ctx)
+	var console *consoleTail
+	if firstBoot && logLine != nil {
+		console = tailVMConsole(ctx, vmid)
+		defer console.Close()
+	}
+	nextNotice := start.Add(vmWaitNoticeEvery)
 	backoff := 250 * time.Millisecond
 	agentUp, rekeyed := false, false
 	var last error
@@ -254,6 +281,11 @@ func (g *vmGuest) Ready(ctx context.Context, vmid string) error {
 			if last = vmAgentPing(ctx, vmid); last == nil {
 				agentUp = true
 				continue
+			}
+			if logLine != nil && time.Now().After(nextNotice) {
+				nextNotice = time.Now().Add(vmWaitNoticeEvery)
+				logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, fmt.Sprintf("waiting for the guest agent in VM %s (%s so far); the first boot installs it through cloud-init",
+					vmid, time.Since(start).Round(time.Second)))
 			}
 		case !g.pinned(vmid):
 			var fpr string
@@ -281,6 +313,9 @@ func (g *vmGuest) Ready(ctx context.Context, vmid string) error {
 		}
 		if time.Now().After(deadline) {
 			if !agentUp {
+				if console != nil {
+					reportConsole(logLine, vmid, console.Close())
+				}
 				return errNoGuestAgent(vmid)
 			}
 			return fmt.Errorf("VM %s is up but SSH as %s does not work (%v); the image needs cloud-init, openssh-server and sudo", vmid, vmUser, last)

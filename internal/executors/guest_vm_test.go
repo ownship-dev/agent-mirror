@@ -14,9 +14,12 @@ import (
 
 func fastVMWaits(t *testing.T) {
 	t.Helper()
-	rt, rk, mb := vmReadyTimeout, vmRekeyAfter, vmPollMaxBackoff
-	vmReadyTimeout, vmRekeyAfter, vmPollMaxBackoff = 400*time.Millisecond, 50*time.Millisecond, 20*time.Millisecond
-	t.Cleanup(func() { vmReadyTimeout, vmRekeyAfter, vmPollMaxBackoff = rt, rk, mb })
+	rt, ft, wn, rk, mb := vmReadyTimeout, vmFirstBootTimeout, vmWaitNoticeEvery, vmRekeyAfter, vmPollMaxBackoff
+	vmReadyTimeout, vmFirstBootTimeout, vmRekeyAfter, vmPollMaxBackoff = 400*time.Millisecond, 400*time.Millisecond, 50*time.Millisecond, 20*time.Millisecond
+	vmWaitNoticeEvery = 100 * time.Millisecond
+	t.Cleanup(func() {
+		vmReadyTimeout, vmFirstBootTimeout, vmWaitNoticeEvery, vmRekeyAfter, vmPollMaxBackoff = rt, ft, wn, rk, mb
+	})
 }
 
 func fakeSSHProbe(t *testing.T, answer func(argv []string) error) *[][]string {

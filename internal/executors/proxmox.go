@@ -1183,8 +1183,8 @@ func (o *ProxmoxLXC) createVM(ctx context.Context, spec RunSpec) (guestRef, erro
 	if err != nil {
 		return guestRef{}, err
 	}
-	if img.Info.GetFamily() == "rhel" && spec.RhelSubscription.GetActivationKey() == "" {
-		return guestRef{}, fmt.Errorf("VM image %s is RHEL, which needs a Red Hat subscription in the Keychain", spec.VmImage)
+	if err := rhelNeedsSubscription(img, spec); err != nil {
+		return guestRef{}, err
 	}
 	base, err := o.ensureVMBase(ctx, img, spec.LogLine)
 	if err != nil {
@@ -1232,7 +1232,7 @@ func (o *ProxmoxLXC) createVM(ctx context.Context, spec RunSpec) (guestRef, erro
 	if err := o.trackIn(ctx, spec.WorkloadID, ref); err != nil {
 		return fail(err)
 	}
-	if err := o.startAndTrack(ctx, ref, spec.WorkloadID); err != nil {
+	if err := o.startAndTrack(withVMLog(ctx, spec.LogLine), ref, spec.WorkloadID); err != nil {
 		return fail(err)
 	}
 	if img.Info.GetFamily() == "rhel" {

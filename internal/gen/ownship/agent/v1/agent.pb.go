@@ -1051,8 +1051,11 @@ func (*Command_CancelDeploy) isCommand_Payload() {}
 // Stops a deploy that has not reached PHASE_STARTING; it then fails with code CANCELLED.
 // Ignored once the new container is starting, since a half-swapped workload is worse.
 type CancelDeploy struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeploymentId  string                 `protobuf:"bytes,1,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	DeploymentId string                 `protobuf:"bytes,1,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
+	// Stops it at any phase; the control plane redeploys the last good version after. Only sent
+	// to agents announcing "deploy_force_cancel".
+	Force         bool `protobuf:"varint,2,opt,name=force,proto3" json:"force,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1092,6 +1095,13 @@ func (x *CancelDeploy) GetDeploymentId() string {
 		return x.DeploymentId
 	}
 	return ""
+}
+
+func (x *CancelDeploy) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
 }
 
 // One terraform step on the machine. A plan saves its plan file there; the apply that approves it
@@ -9528,9 +9538,10 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fbalancer_update\x18) \x01(\v2 .ownship.agent.v1.BalancerUpdateH\x00R\x0ebalancerUpdate\x12E\n" +
 	"\rterraform_run\x18* \x01(\v2\x1e.ownship.agent.v1.TerraformRunH\x00R\fterraformRun\x12E\n" +
 	"\rcancel_deploy\x18+ \x01(\v2\x1e.ownship.agent.v1.CancelDeployH\x00R\fcancelDeployB\t\n" +
-	"\apayloadJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0f\"3\n" +
+	"\apayloadJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0f\"I\n" +
 	"\fCancelDeploy\x12#\n" +
-	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\"\xbf\x03\n" +
+	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x12\x14\n" +
+	"\x05force\x18\x02 \x01(\bR\x05force\"\xbf\x03\n" +
 	"\fTerraformRun\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x19\n" +
 	"\bstack_id\x18\x02 \x01(\tR\astackId\x12\x12\n" +

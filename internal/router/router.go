@@ -23,7 +23,7 @@ const seenCap = 2048
 
 // Capabilities names commands and behaviours added after the original set, announced in Hello.
 // A new live-channel command joins here, or the control plane refuses it.
-var Capabilities = []string{"db_query", "self_update", "adopt", "mongo_typed_json", "uninstall", "vm_workloads", "root_password", "replicas", "terraform", "deploy_cancel"}
+var Capabilities = []string{"db_query", "self_update", "adopt", "mongo_typed_json", "uninstall", "vm_workloads", "root_password", "replicas", "terraform", "deploy_cancel", "deploy_force_cancel"}
 
 type Router struct {
 	exec executors.Executor
@@ -93,7 +93,7 @@ func (r *Router) Handle(ctx context.Context, cmd *agentv1.Command, emit executor
 	}
 
 	if c := cmd.GetCancelDeploy(); c != nil {
-		if !r.cancels.cancel(c.GetDeploymentId()) {
+		if !r.cancels.cancel(c.GetDeploymentId(), c.GetForce()) {
 			r.log.Info("cancel kept: deploy not running yet, or past its build", "deployment_id", c.GetDeploymentId())
 		}
 		return

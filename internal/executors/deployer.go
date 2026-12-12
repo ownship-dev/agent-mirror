@@ -148,6 +148,10 @@ func (d *Deployer) Deploy(ctx context.Context, cmd *agentv1.Deploy, emit Emit) e
 		return errVMNeedsProxmox
 	}
 
+	if err := d.prepareGuest(ctx, cmd, wl, logLine, emit); err != nil {
+		return err
+	}
+
 	if err := d.authenticateRegistry(ctx, cmd, logLine); err != nil {
 		return err
 	}
@@ -385,6 +389,25 @@ func (d *Deployer) resolveImage(ctx context.Context, cmd *agentv1.Deploy, wl, id
 		}
 	}
 	return image, repoBuild, nil
+}
+
+// guestPreparer readies what a first deploy's guest boots from before the deploy reports
+// Starting, so a long image download or template import shows as its own phase.
+type guestPreparer interface {
+	PrepareGuest(ctx context.Context, spec RunSpec, announce func() error) error
+}
+
+func (d *Deployer) prepareGuest(ctx context.Context, cmd *agentv1.Deploy, wl string, logLine LogFunc, emit Emit) error {
+	p, ok := d.orch.(guestPreparer)
+	if !ok {
+		return nil
+	}
+	spec := d.buildRunSpec(cmd, wl, "", nil, false, logLine)
+	return traced(ctx, "deploy.prepare", func(c context.Context) error {
+		return p.PrepareGuest(c, spec, func() error {
+			return emitLifecycle(emit, cmd.GetDeploymentId(), agentv1.Phase_PHASE_PROVISIONING, "preparing the VM template")
+		})
+	})
 }
 
 // resolveLinks injects each private link's address as env. A target not yet deployed is

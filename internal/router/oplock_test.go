@@ -252,7 +252,7 @@ func TestCancelAfterStartIsANoOp(t *testing.T) {
 	if err := emit(lifecycleEvent("d1", agentv1.Phase_PHASE_STARTING)); err != nil {
 		t.Fatal(err)
 	}
-	if c.cancel("d1") {
+	if c.cancel("d1", false) {
 		t.Fatal("a started deploy must not be cancellable")
 	}
 	if ctx.Err() != nil {
@@ -263,13 +263,33 @@ func TestCancelAfterStartIsANoOp(t *testing.T) {
 	}
 }
 
+func TestForceCancelStopsAStartedDeploy(t *testing.T) {
+	var c cancels
+	ctx, cancel := context.WithCancelCause(context.Background())
+	c.add("d1", cancel)
+	emit := c.stopsBeingCancellable("d1", func(*agentv1.Event) error { return nil })
+	if err := emit(lifecycleEvent("d1", agentv1.Phase_PHASE_STARTING)); err != nil {
+		t.Fatal(err)
+	}
+	if !c.cancel("d1", true) {
+		t.Fatal("a forced cancel must reach a started deploy")
+	}
+	if !errors.Is(context.Cause(ctx), errCancelRequested) {
+		t.Fatal("context not cancelled")
+	}
+	c.drop("d1")
+	if len(c.started) != 0 || len(c.m) != 0 {
+		t.Fatalf("left behind: %v %v", c.started, c.m)
+	}
+}
+
 func TestStartingAfterCancelIsRefusedAndNeverReported(t *testing.T) {
 	var c cancels
 	ctx, cancel := context.WithCancelCause(context.Background())
 	c.add("d1", cancel)
 	var seen int
 	emit := c.stopsBeingCancellable("d1", func(*agentv1.Event) error { seen++; return nil })
-	if !c.cancel("d1") {
+	if !c.cancel("d1", false) {
 		t.Fatal("cancel before starting must succeed")
 	}
 	err := emit(lifecycleEvent("d1", agentv1.Phase_PHASE_STARTING))
@@ -321,9 +341,9 @@ func TestCancelThatArrivesBeforeItsDeployRefusesIt(t *testing.T) {
 
 func TestEarlyCancelsAreForgottenAfterAWhile(t *testing.T) {
 	var c cancels
-	c.cancel("d1")
+	c.cancel("d1", false)
 	c.early["d1"] = time.Now().Add(-earlyCancelTTL - time.Second)
-	c.cancel("d2")
+	c.cancel("d2", false)
 	if _, ok := c.early["d1"]; ok {
 		t.Fatal("an expired early cancel was kept")
 	}
