@@ -74,11 +74,17 @@ func (lxcGuest) Resize(ctx context.Context, vmid string, res *agentv1.Resources)
 	return false, nil
 }
 
-// SetNetwork changes net0/nameserver; the caller restarts the LXC.
+// SetNetwork changes net0/nameserver, keeping the MAC so a DHCP lease (and the IP) survives;
+// the caller restarts the LXC.
 func (lxcGuest) SetNetwork(ctx context.Context, vmid string, n netSpec) error {
 	net0, nameservers, err := net0Arg(n.Bridge, n.Network)
 	if err != nil {
 		return err
+	}
+	if cfg, err := pct(ctx, "config", vmid).Output(); err == nil {
+		if mac := lxcHwaddr(parseQMConfig(string(cfg))["net0"]); mac != "" {
+			net0 = strings.Replace(net0, ",ip=", ",hwaddr="+mac+",ip=", 1)
+		}
 	}
 	args := []string{"set", vmid, "--net0", net0}
 	if len(nameservers) > 0 {
@@ -219,6 +225,16 @@ func (lxcGuest) ApplyGPU(ctx context.Context, o *ProxmoxLXC, vmid string, want b
 	}
 	_, err = o.waitForIP(ctx, guestRef{lxcGuest{}, vmid})
 	return err
+}
+
+// lxcHwaddr reads hwaddr= from an LXC net0 line; "" when absent or malformed.
+func lxcHwaddr(net0 string) string {
+	for _, part := range strings.Split(net0, ",") {
+		if v, ok := strings.CutPrefix(part, "hwaddr="); ok && reMAC.MatchString(v) {
+			return v
+		}
+	}
+	return ""
 }
 
 func pct(ctx context.Context, args ...string) *exec.Cmd {
