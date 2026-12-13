@@ -67,4 +67,4 @@ key. Set `ORCHESTRATOR=proxmox` on a Proxmox host; the default is `local` (Docke
 
 ## License
 
-[Apache License 2.0](LICENSE).
+All rights reserved. The source is published for audit only; see [LICENSE](LICENSE).
