@@ -8,7 +8,11 @@ RELEASE_PUBKEY ?=
 # The hosted control plane, baked into official builds. Overridden here only to
 # point release builds at prod vs staging — never a user-facing knob.
 CONTROL_PLANE_URL ?= https://gateway.ownship.dev
-LDFLAGS := -s -w \
+# Reproducible: no paths, build id or VCS stamp, and no host C toolchain, so the same commit and
+# the Go in go.mod give the same bytes.
+export CGO_ENABLED := 0
+GOBUILD := go build -trimpath -buildvcs=false
+LDFLAGS := -s -w -buildid= \
 	-X github.com/ownship/agent/internal/config.Version=$(VERSION) \
 	-X github.com/ownship/agent/internal/config.ControlPlaneURL=$(CONTROL_PLANE_URL)
 ifneq ($(strip $(RELEASE_PUBKEY)),)
@@ -24,7 +28,7 @@ DIST := dist
 
 # Build for the host platform.
 build:
-	go build -ldflags "$(LDFLAGS)" -o $(BIN) .
+	$(GOBUILD) -ldflags "$(LDFLAGS)" -o $(BIN) .
 
 # Build + install to /usr/local/bin (run on the machine host).
 install: build
@@ -33,9 +37,9 @@ install: build
 # Cross-compile release binaries the install script downloads.
 build-all:
 	@mkdir -p $(DIST)
-	GOOS=linux  GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST)/$(REL)-linux-amd64 .
-	GOOS=linux  GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST)/$(REL)-linux-arm64 .
-	GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST)/$(REL)-darwin-arm64 .
+	GOOS=linux  GOARCH=amd64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o $(DIST)/$(REL)-linux-amd64 .
+	GOOS=linux  GOARCH=arm64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o $(DIST)/$(REL)-linux-arm64 .
+	GOOS=darwin GOARCH=arm64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o $(DIST)/$(REL)-darwin-arm64 .
 	@echo "$(VERSION)" > $(DIST)/version.txt
 	@cd $(DIST) && shasum -a 256 $(REL)-* version.txt > checksums.txt
 
