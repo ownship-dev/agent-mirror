@@ -13,6 +13,11 @@ func TestNewer(t *testing.T) {
 		{"v2.0.0", "1.9.9", true},
 		{"1.10.0", "1.9.0", true},
 		{"1.1000", "1.999", true},
+		// The agent leaves the monorepo at v2.0.0; every 1.<commits> build must take it, never refuse it.
+		{"v2.0.0", "1.99999", true},
+		{"2.0.0", "v1.4123", true},
+		{"1.99999", "v2.0.0", false},
+		{"v2.0.1", "v2.0.0", true},
 	}
 	for _, c := range cases {
 		if got := Newer(c.a, c.b); got != c.want {
