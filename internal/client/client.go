@@ -17,6 +17,7 @@ import (
 
 	"github.com/ownship/agent/internal/config"
 	"github.com/ownship/agent/internal/executors"
+	"github.com/ownship/agent/internal/fleet"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
 	"github.com/ownship/agent/internal/hardware"
 	"github.com/ownship/agent/internal/router"
@@ -57,11 +58,19 @@ type Client struct {
 	log    *slog.Logger
 	// Kept across reconnects: power is energy between two reads.
 	hw *hardware.Collector
+	// Kept across reconnects too: it remembers the last package list and the pools it may scrub.
+	fleet *fleet.Collector
 }
 
 func New(cfg config.Config, token string, exec executors.Executor, rtl *executors.RuntimeLogs, term *executors.TerminalManager, waker *executors.Waker, relay *executors.Relay, log *slog.Logger) *Client {
 	c := &Client{cfg: cfg, token: token, exec: exec, rtl: rtl, term: term, waker: waker, relay: relay, router: newRouter(cfg, exec, log), log: log, hw: hardware.New()}
 	c.router.Announce = c.helloEvent
+	c.fleet = fleet.New()
+	c.fleet.Node, _ = os.Hostname()
+	c.fleet.Version = config.Version
+	c.fleet.GPUs = exec.GPUs
+	c.fleet.Busy = c.router.Deploying
+	c.router.Fleet = c.fleet
 	return c
 }
 
@@ -161,6 +170,7 @@ func (c *Client) session(ctx context.Context) error {
 	go c.exec.MonitorApps(ctx, emit)
 	go c.reportState(ctx, emit)
 	go c.reportHardware(ctx, emit)
+	go c.fleet.Loop(ctx, emit)
 	go c.sweepVMImages(ctx, emit)
 
 	// Close the socket on cancellation so Receive returns.
@@ -407,7 +417,7 @@ func hello(cfg config.Config, nodes []*agentv1.NodeInfo, templates []string, bri
 				Gpus:           gpus,
 				ProxmoxVersion: pveVersion,
 				Engines:        engines,
-				Capabilities:   router.Capabilities,
+				Capabilities:   append(slices.Clone(router.Capabilities), fleet.Capability),
 				InstanceId:     instanceID,
 				// Older control planes still read it.
 				DockerVersion: dockerVersion,

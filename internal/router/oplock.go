@@ -137,6 +137,12 @@ func (c *cancels) add(id string, fn context.CancelCauseFunc) bool {
 	return true
 }
 
+func (c *cancels) busy() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.m)+len(c.started) > 0
+}
+
 func (c *cancels) drop(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -34,6 +34,8 @@ type Router struct {
 	Announce func(context.Context) *agentv1.Event
 	// Runs Terraform stacks; unset in tests.
 	Terraform TerraformRunner
+	// Fleet scans, updates and scrubs; unset in tests.
+	Fleet FleetRunner
 
 	mu   sync.Mutex
 	seen map[string]struct{}
@@ -106,6 +108,10 @@ func (r *Router) Handle(ctx context.Context, cmd *agentv1.Command, emit executor
 			return
 		}
 		defer release()
+	}
+
+	if r.handleFleet(ctx, cmd, emit) {
+		return
 	}
 
 	switch cmd.GetPayload().(type) {
@@ -233,6 +239,48 @@ func (r *Router) Handle(ctx context.Context, cmd *agentv1.Command, emit executor
 		_ = emit(failure("", fmt.Errorf("unhandled command type")))
 	}
 }
+
+// FleetRunner is internal/fleet's Collector; an interface so the router doesn't depend on the host.
+type FleetRunner interface {
+	Scan(ctx context.Context, emit func(*agentv1.Event) error) error
+	Apply(ctx context.Context, req *agentv1.FleetApplyUpdates, emit func(*agentv1.Event) error)
+	Scrub(ctx context.Context, req *agentv1.ZfsScrub, emit func(*agentv1.Event) error)
+}
+
+// handleFleet runs a Fleet command; false means cmd is not one.
+func (r *Router) handleFleet(ctx context.Context, cmd *agentv1.Command, emit executors.Emit) bool {
+	var runID string
+	switch p := cmd.GetPayload().(type) {
+	case *agentv1.Command_FleetScan:
+		if r.Fleet != nil {
+			_ = r.Fleet.Scan(ctx, emit)
+		}
+		return true
+	case *agentv1.Command_FleetApplyUpdates:
+		runID = p.FleetApplyUpdates.GetRunId()
+		if r.Fleet != nil {
+			r.Fleet.Apply(ctx, p.FleetApplyUpdates, emit)
+			// The package list and kernel changed, so report them at once.
+			_ = r.Fleet.Scan(ctx, emit)
+			return true
+		}
+	case *agentv1.Command_ZfsScrub:
+		runID = p.ZfsScrub.GetRunId()
+		if r.Fleet != nil {
+			r.Fleet.Scrub(ctx, p.ZfsScrub, emit)
+			return true
+		}
+	default:
+		return false
+	}
+	_ = emit(&agentv1.Event{Payload: &agentv1.Event_FleetRunResult{FleetRunResult: &agentv1.FleetRunResult{
+		RunId: runID, Error: "this agent can't run Fleet commands",
+	}}})
+	return true
+}
+
+// Deploying reports whether any deploy is running on this machine.
+func (r *Router) Deploying() bool { return r.cancels.busy() }
 
 type TerraformRunner interface {
 	Handle(ctx context.Context, cmd *agentv1.TerraformRun, emit executors.Emit)

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ownship/agent/internal/fleet"
 	"github.com/ownship/agent/internal/router"
 )
 
@@ -18,12 +19,12 @@ func TestAnnouncedCapabilitiesAreAllowlisted(t *testing.T) {
 	}
 	var allowed []string
 	for _, list := range regexp.MustCompile(`CAPABILITIES = \[([^\]]*)\]`).FindAllStringSubmatch(string(raw), -1) {
-		for _, q := range regexp.MustCompile(`'([a-z_]+)'`).FindAllStringSubmatch(list[1], -1) {
+		for _, q := range regexp.MustCompile(`'([a-z0-9_]+)'`).FindAllStringSubmatch(list[1], -1) {
 			allowed = append(allowed, q[1])
 		}
 	}
 	announced := append(slices.Clone(router.Capabilities),
-		VMImageFetchCapability, VMImagePrefetchCapability, GuestConvertCapability, GuestVMCapability)
+		VMImageFetchCapability, VMImagePrefetchCapability, GuestConvertCapability, GuestVMCapability, fleet.Capability)
 	if len(allowed) < 5 {
 		t.Fatalf("allowlist parsed to %v", allowed)
 	}
