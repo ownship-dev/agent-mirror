@@ -20,13 +20,14 @@ export const AGENT_CAPABILITIES = [
 ] as const;
 
 // Announced only where the machine supports them, so their absence never marks an agent outdated.
-// fleet_v1 sits here until every agent has it, so it can't mark older agents outdated meanwhile.
+// fleet_v1 and endpoints_v1 sit here until every agent has them, so older agents aren't marked outdated.
 export const OPTIONAL_AGENT_CAPABILITIES = [
   'guest_vm',
   'guest_convert',
   'vm_image_fetch',
   'vm_image_prefetch',
   'fleet_v1',
+  'endpoints_v1',
 ] as const;
 
 export type AgentCapability = (typeof AGENT_CAPABILITIES)[number] | (typeof OPTIONAL_AGENT_CAPABILITIES)[number];

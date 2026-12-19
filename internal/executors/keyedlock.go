@@ -62,3 +62,11 @@ func (l *keyedLocks) tryLock(key string) (func(), bool) {
 		l.mu.Unlock()
 	}, true
 }
+
+// busy is true while someone holds or waits on the key.
+func (l *keyedLocks) busy(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.locks[key]
+	return ok
+}

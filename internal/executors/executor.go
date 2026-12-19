@@ -15,6 +15,9 @@ type Executor interface {
 	Deploy(ctx context.Context, cmd *agentv1.Deploy, emit Emit) error
 	Destroy(ctx context.Context, cmd *agentv1.Destroy, emit Emit) error
 	RouteUpdate(ctx context.Context, cmd *agentv1.RouteUpdate, emit Emit) error
+	// Harbor: route or unroute an endpoint without a deploy; each answers with an EndpointResult.
+	EndpointUpdate(ctx context.Context, cmd *agentv1.EndpointUpdate, emit Emit) error
+	EndpointRemove(ctx context.Context, cmd *agentv1.EndpointRemove, emit Emit) error
 	BalancerUpdate(ctx context.Context, cmd *agentv1.BalancerUpdate, emit Emit) error
 	NetworkUpdate(ctx context.Context, cmd *agentv1.NetworkUpdate, emit Emit) error
 	Sleep(ctx context.Context, cmd *agentv1.Sleep, emit Emit) error

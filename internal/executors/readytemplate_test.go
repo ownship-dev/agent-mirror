@@ -51,6 +51,9 @@ func TestReadyToolsScriptInstallsOnceAndPerEngine(t *testing.T) {
 	if strings.Contains(podman, "get.docker.com") || !strings.Contains(podman, "podman fuse-overlayfs") || strings.Contains(podman, "qemu-guest-agent") {
 		t.Fatalf("podman script: %s", podman)
 	}
+	if !strings.Contains(docker, `docker pull -q "$img"`) || !strings.Contains(podman, `podman pull -q "$img"`) {
+		t.Fatal("each engine pulls the Nixpacks base image into the template")
+	}
 	if strings.Contains(readySealScript(false), "ssh_host_") || !strings.Contains(readySealScript(true), "ssh_host_") {
 		t.Fatal("only a VM drops its host keys; cloud-init makes new ones")
 	}

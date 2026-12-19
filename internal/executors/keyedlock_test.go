@@ -69,3 +69,18 @@ func TestKeyedLocksDoesNotEvictWhileAnotherWaiter(t *testing.T) {
 		t.Fatalf("locks map = %d entries, want 0 once both released", len(l.locks))
 	}
 }
+
+func TestKeyedLocksBusyWhileHeld(t *testing.T) {
+	l := newKeyedLocks()
+	if l.busy("k") {
+		t.Fatal("a fresh key is not busy")
+	}
+	release, ok := l.tryLock("k")
+	if !ok || !l.busy("k") || l.busy("other") {
+		t.Fatal("a held key is busy, and only that key")
+	}
+	release()
+	if l.busy("k") {
+		t.Fatal("a released key is not busy")
+	}
+}

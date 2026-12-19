@@ -1353,6 +1353,19 @@ func (o *ProxmoxLXC) createLXC(ctx context.Context, workloadID, baseTemplate, te
 	req.Net = netSpec{Bridge: o.cfg.Bridge, Network: network}
 	req.Storage, req.RootfsGB = o.cfg.Storage, o.cfg.RootfsGB
 	key := readyKey(GuestLXC, baseTemplate, eng)
+	// The template being built installs what this deploy would install again, so wait for it.
+	if _, ok := o.readyFor(ctx, key, GuestLXC, baseTemplate); !ok && o.readyLocks.busy(key) {
+		o.vmidMu.Unlock()
+		logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "waiting for this machine's ready template (engine, git, Nixpacks), built once")
+		o.readyLocks.lock(key)()
+		o.vmidMu.Lock()
+		// Another create may have claimed the vmid while this one waited.
+		if newVmid, err = nextVmid(ctx); err != nil {
+			o.vmidMu.Unlock()
+			return guestRef{}, err
+		}
+		ref, req.Vmid = guestRef{g, newVmid}, newVmid
+	}
 	if readyVmid, ok := o.readyFor(ctx, key, GuestLXC, baseTemplate); ok {
 		cloneErr := cloneReadyLXC(ctx, req, readyVmid, linkedCloneOK(ctx, req.Storage))
 		o.vmidMu.Unlock()

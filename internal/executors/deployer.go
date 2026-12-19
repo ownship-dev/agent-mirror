@@ -13,6 +13,7 @@ import (
 
 	"github.com/ownship/agent/internal/balancer"
 	"github.com/ownship/agent/internal/cloudflare"
+	"github.com/ownship/agent/internal/endpoint"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
 	"github.com/ownship/agent/internal/lanproxy"
 	"github.com/ownship/agent/internal/registry"
@@ -36,6 +37,8 @@ type Deployer struct {
 	controlPlaneURL string
 	// Spreads a project's traffic over its replicas.
 	bal *balancer.Manager
+	// Every route to a workload goes through here.
+	endpoints *endpoint.Manager
 }
 
 func (d *Deployer) SetControlPlaneURL(u string) {
@@ -60,6 +63,7 @@ func NewDeployer(orch Orchestrator, rtl *RuntimeLogs, waker *Waker, lan *lanprox
 		appmon:        NewAppMonitor(filepath.Join(filepath.Dir(serviceStatePath), "appmon.json")),
 	}
 	d.bal = balancer.New(filepath.Join(filepath.Dir(serviceStatePath), "balancers.json"), hostReachableIP(), d.services.get)
+	d.endpoints = newEndpoints(d.cf, lan, ts, waker, d.bal, endpoint.OpenStore(filepath.Join(filepath.Dir(serviceStatePath), "endpoints.json")))
 	waker.SetOnWake(d.appmon.Resume)
 	if gs, ok := orch.(interface {
 		GuestStopped(ctx context.Context, workloadID string) bool
@@ -310,13 +314,13 @@ func (d *Deployer) BalancerUpdate(ctx context.Context, cmd *agentv1.BalancerUpda
 		return err
 	}
 	cf := cmd.GetCloudflare()
-	hostnames := routableHostnames(cf)
+	hostnames := endpoint.RoutableHostnames(cf)
 	if len(hostnames) == 0 || cf.GetApiToken() == "" {
 		return nil
 	}
 	targets := make([]cloudflare.Target, 0, len(hostnames))
 	for _, h := range hostnames {
-		targets = append(targets, targetFor(cf, h))
+		targets = append(targets, endpoint.TargetFor(cf, h))
 	}
 	return d.cf.RouteAll(ctx, targets, url)
 }
@@ -517,120 +521,19 @@ func (d *Deployer) runHealthGate(ctx context.Context, cmd *agentv1.Deploy, wl, i
 	return nil
 }
 
-// configureRouting sets up wake-on-request and Cloudflare. Routing to the waker means the
-// route never changes on wake.
+// configureRouting applies the deploy's endpoint after the health gate; the waker keeps the route stable.
 func (d *Deployer) configureRouting(ctx context.Context, cmd *agentv1.Deploy, wl, id string, target Target, logLine LogFunc, emit Emit) (string, string, error) {
-	url := target.URL
-	cf := cmd.GetCloudflare()
-	hostnames := routableHostnames(cf)
-	lanHosts := cmd.GetLan().GetHostnames()
-	routeTarget := target.URL
-	if cmd.GetWakeOnRequest() && len(hostnames)+len(lanHosts) > 0 {
-		if err := d.waker.Register(wl, append(append([]string{}, hostnames...), lanHosts...), target.URL, cmd.GetHealth()); err != nil {
-			logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "wake-on-request disabled: "+err.Error())
-		} else {
-			routeTarget = d.waker.URL()
-			logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "wake-on-request active via "+routeTarget)
-		}
-	} else {
-		d.waker.Unregister(wl)
-	}
-	if cmd.GetPreviewId() == "" && cmd.GetServiceId() == "" {
-		if cmd.GetBalanced() {
-			if bu, err := d.bal.AddLocal(cmd.GetProjectId(), wl, true); err != nil {
-				logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "load balancer unavailable, routing straight to this replica: "+err.Error())
-			} else {
-				routeTarget = bu
-				logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "load balancing replicas via "+bu)
-			}
-		} else if d.bal.Has(cmd.GetProjectId()) {
-			d.bal.Remove(cmd.GetProjectId())
-		}
-	}
-	if len(hostnames) > 0 && cf.GetApiToken() != "" {
-		if err := emitLifecycle(emit, id, agentv1.Phase_PHASE_ROUTING, "configuring Cloudflare routes"); err != nil {
-			return "", "", err
-		}
-		targets := make([]cloudflare.Target, 0, len(hostnames))
-		for _, h := range hostnames {
-			logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "routing "+h+" -> "+routeTarget)
-			targets = append(targets, targetFor(cf, h))
-		}
-		// One tunnel config write for all hostnames; DNS upserts run concurrently.
-		if err := traced(ctx, "deploy.routing", func(c context.Context) error {
-			return d.cf.RouteAll(c, targets, routeTarget)
-		}); err != nil {
-			return "", "", fmt.Errorf("cloudflare route: %w", err)
-		}
-		if cf.GetHostname() != "" {
-			url = "https://" + cf.GetHostname()
-		}
-	}
-	privateURL, lanCA, err := d.configurePrivateIngress(ctx, cmd, wl, id, target.URL, routeTarget, logLine, emit)
+	phase := func(msg string) error { return emitLifecycle(emit, id, agentv1.Phase_PHASE_ROUTING, msg) }
+	var res endpoint.Result
+	err := traced(ctx, "deploy.routing", func(c context.Context) error {
+		var err error
+		res, err = d.endpoints.Apply(c, wl, endpoint.FromDeploy(cmd), target.URL, cmd.GetHealth(), endpoint.Log(logLine), phase)
+		return err
+	})
 	if err != nil {
 		return "", "", err
 	}
-	if privateURL != "" {
-		url = privateURL
-	}
-	return url, lanCA, nil
-}
-
-// configurePrivateIngress serves on the LAN or tailnet and removes whichever is no longer wanted.
-func (d *Deployer) configurePrivateIngress(ctx context.Context, cmd *agentv1.Deploy, wl, id, direct, routeTarget string, logLine LogFunc, emit Emit) (string, string, error) {
-	url, newCA := "", ""
-	lan := cmd.GetLan()
-	if d.lan != nil {
-		if len(lan.GetHostnames()) == 0 {
-			if len(d.lan.Hosts(wl)) > 0 {
-				_ = d.lan.Drop(wl)
-				logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "removed LAN routes")
-			}
-		} else {
-			if err := emitLifecycle(emit, id, agentv1.Phase_PHASE_ROUTING, "configuring LAN routes"); err != nil {
-				return "", "", err
-			}
-			ca, err := d.lan.Set(wl, lan.GetHostnames(), routeTarget, int(lan.GetHttpsPort()), lan.GetCaDomain())
-			if err != nil {
-				return "", "", fmt.Errorf("lan route: %w", err)
-			}
-			if ca != "" {
-				newCA = ca
-				logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "created a LAN certificate authority for "+lan.GetCaDomain()+"; download it again from the machine to trust it")
-			}
-			for _, h := range lan.GetHostnames() {
-				logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "LAN https://"+h+" -> "+routeTarget)
-			}
-			url = "https://" + lan.GetHostnames()[0]
-			if p := lan.GetHttpsPort(); p != 0 && p != lanproxy.DefaultPort {
-				url = fmt.Sprintf("%s:%d", url, p)
-			}
-		}
-	} else if len(lan.GetHostnames()) > 0 {
-		return "", "", errors.New("LAN ingress is unavailable on this agent (its CA could not be loaded)")
-	}
-
-	ts := cmd.GetTailscale()
-	if ts.GetHostname() == "" {
-		if d.ts != nil && d.ts.Has(wl) {
-			_ = d.ts.Drop(ctx, wl)
-			logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "removed tailnet node")
-		}
-		return url, newCA, nil
-	}
-	if d.ts == nil {
-		return "", "", errors.New("Tailscale ingress is unavailable on this agent")
-	}
-	if err := emitLifecycle(emit, id, agentv1.Phase_PHASE_ROUTING, "joining the tailnet"); err != nil {
-		return "", "", err
-	}
-	// The waker routes by public hostname, so a tailnet node always targets the app.
-	tsURL, err := d.ts.Ensure(ctx, wl, ts.GetHostname(), ts.GetAuthKey(), direct)
-	if err != nil {
-		return "", "", err
-	}
-	logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "tailnet "+tsURL+" -> "+direct)
-	return tsURL, newCA, nil
+	return res.URL, res.LanCA, nil
 }
 
 // runPostDeployHook runs after routing; a failure only warns, as the deploy is already live.
@@ -664,25 +567,6 @@ func hostFromURL(raw string) string {
 	return host
 }
 
-func routableHostnames(cf *agentv1.CloudflareTarget) []string {
-	var out []string
-	if h := cf.GetHostname(); h != "" {
-		out = append(out, h)
-	}
-	return append(out, cf.GetExtraHostnames()...)
-}
-
-func targetFor(cf *agentv1.CloudflareTarget, hostname string) cloudflare.Target {
-	return cloudflare.Target{
-		Hostname:  hostname,
-		TunnelID:  cf.GetTunnelId(),
-		APIToken:  cf.GetApiToken(),
-		AccountID: cf.GetAccountId(),
-		ZoneID:    cf.GetZoneId(),
-		SkipDNS:   cf.GetSkipDns(),
-	}
-}
-
 // RouteUpdate changes custom domains on a running workload without a redeploy.
 func (d *Deployer) RouteUpdate(ctx context.Context, cmd *agentv1.RouteUpdate, emit Emit) error {
 	if lan := cmd.GetLan(); lan != nil {
@@ -690,7 +574,7 @@ func (d *Deployer) RouteUpdate(ctx context.Context, cmd *agentv1.RouteUpdate, em
 	}
 	cf := cmd.GetCloudflare()
 	for _, h := range cmd.GetRemove() {
-		if err := d.cf.Unroute(ctx, targetFor(cf, h)); err != nil {
+		if err := d.cf.Unroute(ctx, endpoint.TargetFor(cf, h)); err != nil {
 			return fmt.Errorf("unroute %s: %w", h, err)
 		}
 	}
@@ -702,7 +586,7 @@ func (d *Deployer) RouteUpdate(ctx context.Context, cmd *agentv1.RouteUpdate, em
 		return fmt.Errorf("project %s is not running; domain will attach on next deploy", cmd.GetProjectId())
 	}
 	for _, h := range cmd.GetAdd() {
-		if err := d.cf.Route(ctx, targetFor(cf, h), service); err != nil {
+		if err := d.cf.Route(ctx, endpoint.TargetFor(cf, h), service); err != nil {
 			return fmt.Errorf("route %s: %w", h, err)
 		}
 	}
@@ -795,6 +679,7 @@ func (d *Deployer) Destroy(ctx context.Context, cmd *agentv1.Destroy, emit Emit)
 	d.services.remove(wl)
 	d.bal.RemoveLocal(wl)
 	d.bal.Remove(wl)
+	d.endpoints.Forget(wl)
 	if d.lan != nil {
 		_ = d.lan.Drop(wl)
 	}

@@ -362,14 +362,21 @@ func (c *Client) removeVMImage(ctx context.Context, r *agentv1.RemoveVmImage, em
 	_ = emit(c.helloEvent(ctx))
 }
 
-// sweepVMImages keeps a catalogue copy on disk no longer than its 15 days.
+// sweepVMImages keeps a catalogue copy on disk no longer than its 15 days. The first pass runs
+// soon after connecting, so a new machine starts building its ready template before any deploy.
 func (c *Client) sweepVMImages(ctx context.Context, emit executors.Emit) {
+	first := time.NewTimer(time.Minute)
+	defer first.Stop()
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-first.C:
+			if c.exec.SweepVMImages() {
+				_ = emit(c.helloEvent(ctx))
+			}
 		case <-ticker.C:
 			if c.exec.SweepVMImages() {
 				_ = emit(c.helloEvent(ctx))

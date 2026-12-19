@@ -369,6 +369,61 @@ func (BuildType) EnumDescriptor() ([]byte, []int) {
 	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
+type EndpointExposure int32
+
+const (
+	EndpointExposure_ENDPOINT_EXPOSURE_UNSPECIFIED EndpointExposure = 0
+	EndpointExposure_ENDPOINT_EXPOSURE_NONE        EndpointExposure = 1
+	EndpointExposure_ENDPOINT_EXPOSURE_PUBLIC      EndpointExposure = 2
+	EndpointExposure_ENDPOINT_EXPOSURE_LAN         EndpointExposure = 3
+	EndpointExposure_ENDPOINT_EXPOSURE_TAILNET     EndpointExposure = 4
+)
+
+// Enum value maps for EndpointExposure.
+var (
+	EndpointExposure_name = map[int32]string{
+		0: "ENDPOINT_EXPOSURE_UNSPECIFIED",
+		1: "ENDPOINT_EXPOSURE_NONE",
+		2: "ENDPOINT_EXPOSURE_PUBLIC",
+		3: "ENDPOINT_EXPOSURE_LAN",
+		4: "ENDPOINT_EXPOSURE_TAILNET",
+	}
+	EndpointExposure_value = map[string]int32{
+		"ENDPOINT_EXPOSURE_UNSPECIFIED": 0,
+		"ENDPOINT_EXPOSURE_NONE":        1,
+		"ENDPOINT_EXPOSURE_PUBLIC":      2,
+		"ENDPOINT_EXPOSURE_LAN":         3,
+		"ENDPOINT_EXPOSURE_TAILNET":     4,
+	}
+)
+
+func (x EndpointExposure) Enum() *EndpointExposure {
+	p := new(EndpointExposure)
+	*p = x
+	return p
+}
+
+func (x EndpointExposure) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EndpointExposure) Descriptor() protoreflect.EnumDescriptor {
+	return file_ownship_agent_v1_agent_proto_enumTypes[6].Descriptor()
+}
+
+func (EndpointExposure) Type() protoreflect.EnumType {
+	return &file_ownship_agent_v1_agent_proto_enumTypes[6]
+}
+
+func (x EndpointExposure) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EndpointExposure.Descriptor instead.
+func (EndpointExposure) EnumDescriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{6}
+}
+
 type PairRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
@@ -518,6 +573,8 @@ type Command struct {
 	//	*Command_FleetScan
 	//	*Command_FleetApplyUpdates
 	//	*Command_ZfsScrub
+	//	*Command_EndpointUpdate
+	//	*Command_EndpointRemove
 	Payload       isCommand_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -880,6 +937,24 @@ func (x *Command) GetZfsScrub() *ZfsScrub {
 	return nil
 }
 
+func (x *Command) GetEndpointUpdate() *EndpointUpdate {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_EndpointUpdate); ok {
+			return x.EndpointUpdate
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetEndpointRemove() *EndpointRemove {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_EndpointRemove); ok {
+			return x.EndpointRemove
+		}
+	}
+	return nil
+}
+
 type isCommand_Payload interface {
 	isCommand_Payload()
 }
@@ -1030,6 +1105,16 @@ type Command_ZfsScrub struct {
 	ZfsScrub *ZfsScrub `protobuf:"bytes,46,opt,name=zfs_scrub,json=zfsScrub,proto3,oneof"`
 }
 
+type Command_EndpointUpdate struct {
+	// Harbor: only sent to agents announcing "endpoints_v1". Both are idempotent, so the durable
+	// queue may replay them; each is answered by an EndpointResult.
+	EndpointUpdate *EndpointUpdate `protobuf:"bytes,47,opt,name=endpoint_update,json=endpointUpdate,proto3,oneof"`
+}
+
+type Command_EndpointRemove struct {
+	EndpointRemove *EndpointRemove `protobuf:"bytes,48,opt,name=endpoint_remove,json=endpointRemove,proto3,oneof"`
+}
+
 func (*Command_Deploy) isCommand_Payload() {}
 
 func (*Command_Destroy) isCommand_Payload() {}
@@ -1097,6 +1182,10 @@ func (*Command_FleetScan) isCommand_Payload() {}
 func (*Command_FleetApplyUpdates) isCommand_Payload() {}
 
 func (*Command_ZfsScrub) isCommand_Payload() {}
+
+func (*Command_EndpointUpdate) isCommand_Payload() {}
+
+func (*Command_EndpointRemove) isCommand_Payload() {}
 
 // Asks for fresh inventory, pending updates and ZFS reports now instead of at the next interval.
 type FleetScan struct {
@@ -4198,7 +4287,10 @@ type Deploy struct {
 	ReplicaId string `protobuf:"bytes,37,opt,name=replica_id,json=replicaId,proto3" json:"replica_id,omitempty"`
 	// The project's ingress goes through the agent's balancer for this project instead of straight
 	// to the workload; the balancer's upstreams come in BalancerUpdate.
-	Balanced      bool `protobuf:"varint,38,opt,name=balanced,proto3" json:"balanced,omitempty"`
+	Balanced bool `protobuf:"varint,38,opt,name=balanced,proto3" json:"balanced,omitempty"`
+	// Harbor: when set, the agent routes from this spec and ignores cloudflare, lan, tailscale,
+	// wake_on_request and balanced. Only sent to agents announcing "endpoints_v1".
+	Endpoint      *EndpointSpec `protobuf:"bytes,39,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4497,6 +4589,13 @@ func (x *Deploy) GetBalanced() bool {
 		return x.Balanced
 	}
 	return false
+}
+
+func (x *Deploy) GetEndpoint() *EndpointSpec {
+	if x != nil {
+		return x.Endpoint
+	}
+	return nil
 }
 
 // A cloud image on the machine. Unusable ones are listed with the reason so the owner can fix
@@ -5732,6 +5831,7 @@ type Event struct {
 	//	*Event_ZfsReport
 	//	*Event_FleetRunOutput
 	//	*Event_FleetRunResult
+	//	*Event_EndpointResult
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6069,6 +6169,15 @@ func (x *Event) GetFleetRunResult() *FleetRunResult {
 	return nil
 }
 
+func (x *Event) GetEndpointResult() *EndpointResult {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_EndpointResult); ok {
+			return x.EndpointResult
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -6201,6 +6310,10 @@ type Event_FleetRunResult struct {
 	FleetRunResult *FleetRunResult `protobuf:"bytes,42,opt,name=fleet_run_result,json=fleetRunResult,proto3,oneof"`
 }
 
+type Event_EndpointResult struct {
+	EndpointResult *EndpointResult `protobuf:"bytes,43,opt,name=endpoint_result,json=endpointResult,proto3,oneof"`
+}
+
 func (*Event_Hello) isEvent_Payload() {}
 
 func (*Event_Lifecycle) isEvent_Payload() {}
@@ -6264,6 +6377,8 @@ func (*Event_ZfsReport) isEvent_Payload() {}
 func (*Event_FleetRunOutput) isEvent_Payload() {}
 
 func (*Event_FleetRunResult) isEvent_Payload() {}
+
+func (*Event_EndpointResult) isEvent_Payload() {}
 
 // The agent's own host, at start and every 6 hours. Read-only facts; anything it could not read is empty.
 type FleetInventory struct {
@@ -10658,6 +10773,338 @@ func (x *ActualState) GetImageDigest() string {
 	return ""
 }
 
+// Harbor: how a workload, or a port on the machine, is reached. Providers come resolved, so the
+// agent never looks up a credential; an unset provider means that route is removed.
+type EndpointSpec struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The workload behind it; empty for an endpoint on a host port.
+	WorkloadId string `protobuf:"bytes,2,opt,name=workload_id,json=workloadId,proto3" json:"workload_id,omitempty"`
+	// host:port on the machine itself, for an endpoint made in Harbor (a Proxmox UI, a service the
+	// suite did not deploy). Only loopback and the machine's own addresses are accepted.
+	HostTarget string            `protobuf:"bytes,3,opt,name=host_target,json=hostTarget,proto3" json:"host_target,omitempty"`
+	Exposure   EndpointExposure  `protobuf:"varint,4,opt,name=exposure,proto3,enum=ownship.agent.v1.EndpointExposure" json:"exposure,omitempty"`
+	Cloudflare *CloudflareTarget `protobuf:"bytes,5,opt,name=cloudflare,proto3" json:"cloudflare,omitempty"`
+	Lan        *LanTarget        `protobuf:"bytes,6,opt,name=lan,proto3" json:"lan,omitempty"`
+	Tailscale  *TailscaleTarget  `protobuf:"bytes,7,opt,name=tailscale,proto3" json:"tailscale,omitempty"`
+	// The agent's waker holds the first request while the workload sleeps.
+	Wake bool `protobuf:"varint,8,opt,name=wake,proto3" json:"wake,omitempty"`
+	// Traffic goes through the agent's balancer for the project; its pool comes in BalancerUpdate.
+	Balanced      bool   `protobuf:"varint,9,opt,name=balanced,proto3" json:"balanced,omitempty"`
+	ProjectId     string `protobuf:"bytes,10,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndpointSpec) Reset() {
+	*x = EndpointSpec{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[123]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointSpec) ProtoMessage() {}
+
+func (x *EndpointSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[123]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointSpec.ProtoReflect.Descriptor instead.
+func (*EndpointSpec) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{123}
+}
+
+func (x *EndpointSpec) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *EndpointSpec) GetWorkloadId() string {
+	if x != nil {
+		return x.WorkloadId
+	}
+	return ""
+}
+
+func (x *EndpointSpec) GetHostTarget() string {
+	if x != nil {
+		return x.HostTarget
+	}
+	return ""
+}
+
+func (x *EndpointSpec) GetExposure() EndpointExposure {
+	if x != nil {
+		return x.Exposure
+	}
+	return EndpointExposure_ENDPOINT_EXPOSURE_UNSPECIFIED
+}
+
+func (x *EndpointSpec) GetCloudflare() *CloudflareTarget {
+	if x != nil {
+		return x.Cloudflare
+	}
+	return nil
+}
+
+func (x *EndpointSpec) GetLan() *LanTarget {
+	if x != nil {
+		return x.Lan
+	}
+	return nil
+}
+
+func (x *EndpointSpec) GetTailscale() *TailscaleTarget {
+	if x != nil {
+		return x.Tailscale
+	}
+	return nil
+}
+
+func (x *EndpointSpec) GetWake() bool {
+	if x != nil {
+		return x.Wake
+	}
+	return false
+}
+
+func (x *EndpointSpec) GetBalanced() bool {
+	if x != nil {
+		return x.Balanced
+	}
+	return false
+}
+
+func (x *EndpointSpec) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+// Applies a spec to a running workload or host port without a redeploy (hostnames, exposure).
+type EndpointUpdate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Spec          *EndpointSpec          `protobuf:"bytes,2,opt,name=spec,proto3" json:"spec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndpointUpdate) Reset() {
+	*x = EndpointUpdate{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[124]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointUpdate) ProtoMessage() {}
+
+func (x *EndpointUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[124]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointUpdate.ProtoReflect.Descriptor instead.
+func (*EndpointUpdate) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{124}
+}
+
+func (x *EndpointUpdate) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *EndpointUpdate) GetSpec() *EndpointSpec {
+	if x != nil {
+		return x.Spec
+	}
+	return nil
+}
+
+// Removes every route of an endpoint; the workload itself is untouched.
+type EndpointRemove struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	RequestId  string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	EndpointId string                 `protobuf:"bytes,2,opt,name=endpoint_id,json=endpointId,proto3" json:"endpoint_id,omitempty"`
+	// The last spec applied, so the routes can be removed even if the agent lost its copy.
+	Last          *EndpointSpec `protobuf:"bytes,3,opt,name=last,proto3" json:"last,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndpointRemove) Reset() {
+	*x = EndpointRemove{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[125]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointRemove) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointRemove) ProtoMessage() {}
+
+func (x *EndpointRemove) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[125]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointRemove.ProtoReflect.Descriptor instead.
+func (*EndpointRemove) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{125}
+}
+
+func (x *EndpointRemove) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *EndpointRemove) GetEndpointId() string {
+	if x != nil {
+		return x.EndpointId
+	}
+	return ""
+}
+
+func (x *EndpointRemove) GetLast() *EndpointSpec {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+type EndpointResult struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	RequestId  string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	EndpointId string                 `protobuf:"bytes,2,opt,name=endpoint_id,json=endpointId,proto3" json:"endpoint_id,omitempty"`
+	Ok         bool                   `protobuf:"varint,3,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error      string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	// The address users reach it at: the first public hostname, else the LAN or tailnet one.
+	Url string `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
+	// Set when this apply (re)created the LAN CA.
+	LanCaPem      string `protobuf:"bytes,6,opt,name=lan_ca_pem,json=lanCaPem,proto3" json:"lan_ca_pem,omitempty"`
+	Removed       bool   `protobuf:"varint,7,opt,name=removed,proto3" json:"removed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndpointResult) Reset() {
+	*x = EndpointResult{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[126]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndpointResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndpointResult) ProtoMessage() {}
+
+func (x *EndpointResult) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[126]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndpointResult.ProtoReflect.Descriptor instead.
+func (*EndpointResult) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{126}
+}
+
+func (x *EndpointResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *EndpointResult) GetEndpointId() string {
+	if x != nil {
+		return x.EndpointId
+	}
+	return ""
+}
+
+func (x *EndpointResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *EndpointResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *EndpointResult) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *EndpointResult) GetLanCaPem() string {
+	if x != nil {
+		return x.LanCaPem
+	}
+	return ""
+}
+
+func (x *EndpointResult) GetRemoved() bool {
+	if x != nil {
+		return x.Removed
+	}
+	return false
+}
+
 var File_ownship_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_ownship_agent_v1_agent_proto_rawDesc = "" +
@@ -10669,7 +11116,7 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\fPairResponse\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token\"\xd3\x12\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\"\xed\x13\n" +
 	"\aCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rtrace_context\x18\x02 \x01(\tR\ftraceContext\x122\n" +
@@ -10710,7 +11157,9 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"fleet_scan\x18, \x01(\v2\x1b.ownship.agent.v1.FleetScanH\x00R\tfleetScan\x12U\n" +
 	"\x13fleet_apply_updates\x18- \x01(\v2#.ownship.agent.v1.FleetApplyUpdatesH\x00R\x11fleetApplyUpdates\x129\n" +
-	"\tzfs_scrub\x18. \x01(\v2\x1a.ownship.agent.v1.ZfsScrubH\x00R\bzfsScrubB\t\n" +
+	"\tzfs_scrub\x18. \x01(\v2\x1a.ownship.agent.v1.ZfsScrubH\x00R\bzfsScrub\x12K\n" +
+	"\x0fendpoint_update\x18/ \x01(\v2 .ownship.agent.v1.EndpointUpdateH\x00R\x0eendpointUpdate\x12K\n" +
+	"\x0fendpoint_remove\x180 \x01(\v2 .ownship.agent.v1.EndpointRemoveH\x00R\x0eendpointRemoveB\t\n" +
 	"\apayloadJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0f\"\v\n" +
 	"\tFleetScan\"g\n" +
 	"\x11FleetApplyUpdates\x12\x15\n" +
@@ -10975,7 +11424,7 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"service_id\x18\x01 \x01(\tR\tserviceId\x12\x12\n" +
 	"\x04argv\x18\x02 \x03(\tR\x04argv\x12,\n" +
-	"\x03env\x18\x03 \x03(\v2\x1a.ownship.agent.v1.EnvEntryR\x03env\"\xa7\x0e\n" +
+	"\x03env\x18\x03 \x03(\v2\x1a.ownship.agent.v1.EnvEntryR\x03env\"\xe3\x0e\n" +
 	"\x06Deploy\x12#\n" +
 	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x12\x1d\n" +
 	"\n" +
@@ -11025,7 +11474,8 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x11rhel_subscription\x18$ \x01(\v2\".ownship.agent.v1.RhelSubscriptionR\x10rhelSubscription\x12\x1d\n" +
 	"\n" +
 	"replica_id\x18% \x01(\tR\treplicaId\x12\x1a\n" +
-	"\bbalanced\x18& \x01(\bR\bbalanced\"\xe5\x01\n" +
+	"\bbalanced\x18& \x01(\bR\bbalanced\x12:\n" +
+	"\bendpoint\x18' \x01(\v2\x1e.ownship.agent.v1.EndpointSpecR\bendpoint\"\xe5\x01\n" +
 	"\aVmImage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x16\n" +
@@ -11125,7 +11575,7 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\vAgentUpdate\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12!\n" +
 	"\fdownload_url\x18\x02 \x01(\tR\vdownloadUrl\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"\xc8\x11\n" +
+	"\tsignature\x18\x03 \x01(\tR\tsignature\"\x95\x12\n" +
 	"\x05Event\x12#\n" +
 	"\rtrace_context\x18\x01 \x01(\tR\ftraceContext\x12/\n" +
 	"\x05hello\x18\n" +
@@ -11165,7 +11615,8 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"zfs_report\x18( \x01(\v2\x1b.ownship.agent.v1.ZfsReportH\x00R\tzfsReport\x12L\n" +
 	"\x10fleet_run_output\x18) \x01(\v2 .ownship.agent.v1.FleetRunOutputH\x00R\x0efleetRunOutput\x12L\n" +
-	"\x10fleet_run_result\x18* \x01(\v2 .ownship.agent.v1.FleetRunResultH\x00R\x0efleetRunResultB\t\n" +
+	"\x10fleet_run_result\x18* \x01(\v2 .ownship.agent.v1.FleetRunResultH\x00R\x0efleetRunResult\x12K\n" +
+	"\x0fendpoint_result\x18+ \x01(\v2 .ownship.agent.v1.EndpointResultH\x00R\x0eendpointResultB\t\n" +
 	"\apayloadJ\x04\b\x11\x10\x12\"\xc5\x04\n" +
 	"\x0eFleetInventory\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12\x13\n" +
@@ -11556,7 +12007,45 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x06lxc_id\x18\x01 \x01(\tR\x05lxcId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\tR\x02ip\x12!\n" +
 	"\fcontainer_id\x18\x03 \x01(\tR\vcontainerId\x12!\n" +
-	"\fimage_digest\x18\x04 \x01(\tR\vimageDigest*c\n" +
+	"\fimage_digest\x18\x04 \x01(\tR\vimageDigest\"\xa3\x03\n" +
+	"\fEndpointSpec\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
+	"\vworkload_id\x18\x02 \x01(\tR\n" +
+	"workloadId\x12\x1f\n" +
+	"\vhost_target\x18\x03 \x01(\tR\n" +
+	"hostTarget\x12>\n" +
+	"\bexposure\x18\x04 \x01(\x0e2\".ownship.agent.v1.EndpointExposureR\bexposure\x12B\n" +
+	"\n" +
+	"cloudflare\x18\x05 \x01(\v2\".ownship.agent.v1.CloudflareTargetR\n" +
+	"cloudflare\x12-\n" +
+	"\x03lan\x18\x06 \x01(\v2\x1b.ownship.agent.v1.LanTargetR\x03lan\x12?\n" +
+	"\ttailscale\x18\a \x01(\v2!.ownship.agent.v1.TailscaleTargetR\ttailscale\x12\x12\n" +
+	"\x04wake\x18\b \x01(\bR\x04wake\x12\x1a\n" +
+	"\bbalanced\x18\t \x01(\bR\bbalanced\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\n" +
+	" \x01(\tR\tprojectId\"c\n" +
+	"\x0eEndpointUpdate\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x122\n" +
+	"\x04spec\x18\x02 \x01(\v2\x1e.ownship.agent.v1.EndpointSpecR\x04spec\"\x84\x01\n" +
+	"\x0eEndpointRemove\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1f\n" +
+	"\vendpoint_id\x18\x02 \x01(\tR\n" +
+	"endpointId\x122\n" +
+	"\x04last\x18\x03 \x01(\v2\x1e.ownship.agent.v1.EndpointSpecR\x04last\"\xc0\x01\n" +
+	"\x0eEndpointResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1f\n" +
+	"\vendpoint_id\x18\x02 \x01(\tR\n" +
+	"endpointId\x12\x0e\n" +
+	"\x02ok\x18\x03 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12\x10\n" +
+	"\x03url\x18\x05 \x01(\tR\x03url\x12\x1c\n" +
+	"\n" +
+	"lan_ca_pem\x18\x06 \x01(\tR\blanCaPem\x12\x18\n" +
+	"\aremoved\x18\a \x01(\bR\aremoved*c\n" +
 	"\x0eTerminalTarget\x12\x1f\n" +
 	"\x1bTERMINAL_TARGET_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TERMINAL_TARGET_APP\x10\x01\x12\x17\n" +
@@ -11597,7 +12086,13 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\tBuildType\x12\x1a\n" +
 	"\x16BUILD_TYPE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13BUILD_TYPE_NIXPACKS\x10\x01\x12\x19\n" +
-	"\x15BUILD_TYPE_DOCKERFILE\x10\x022\x98\x01\n" +
+	"\x15BUILD_TYPE_DOCKERFILE\x10\x02*\xa9\x01\n" +
+	"\x10EndpointExposure\x12!\n" +
+	"\x1dENDPOINT_EXPOSURE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16ENDPOINT_EXPOSURE_NONE\x10\x01\x12\x1c\n" +
+	"\x18ENDPOINT_EXPOSURE_PUBLIC\x10\x02\x12\x19\n" +
+	"\x15ENDPOINT_EXPOSURE_LAN\x10\x03\x12\x1d\n" +
+	"\x19ENDPOINT_EXPOSURE_TAILNET\x10\x042\x98\x01\n" +
 	"\fAgentService\x12E\n" +
 	"\x04Pair\x12\x1d.ownship.agent.v1.PairRequest\x1a\x1e.ownship.agent.v1.PairResponse\x12A\n" +
 	"\aConnect\x12\x17.ownship.agent.v1.Event\x1a\x19.ownship.agent.v1.Command(\x010\x01B\xc4\x01\n" +
@@ -11616,8 +12111,8 @@ func file_ownship_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_ownship_agent_v1_agent_proto_rawDescData
 }
 
-var file_ownship_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_ownship_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 124)
+var file_ownship_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_ownship_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 128)
 var file_ownship_agent_v1_agent_proto_goTypes = []any{
 	(TerminalTarget)(0),        // 0: ownship.agent.v1.TerminalTarget
 	(GuestKind)(0),             // 1: ownship.agent.v1.GuestKind
@@ -11625,295 +12120,310 @@ var file_ownship_agent_v1_agent_proto_goTypes = []any{
 	(Phase)(0),                 // 3: ownship.agent.v1.Phase
 	(LogStream)(0),             // 4: ownship.agent.v1.LogStream
 	(BuildType)(0),             // 5: ownship.agent.v1.BuildType
-	(*PairRequest)(nil),        // 6: ownship.agent.v1.PairRequest
-	(*PairResponse)(nil),       // 7: ownship.agent.v1.PairResponse
-	(*Command)(nil),            // 8: ownship.agent.v1.Command
-	(*FleetScan)(nil),          // 9: ownship.agent.v1.FleetScan
-	(*FleetApplyUpdates)(nil),  // 10: ownship.agent.v1.FleetApplyUpdates
-	(*ZfsScrub)(nil),           // 11: ownship.agent.v1.ZfsScrub
-	(*CancelDeploy)(nil),       // 12: ownship.agent.v1.CancelDeploy
-	(*TerraformRun)(nil),       // 13: ownship.agent.v1.TerraformRun
-	(*TerraformBackend)(nil),   // 14: ownship.agent.v1.TerraformBackend
-	(*TerraformLog)(nil),       // 15: ownship.agent.v1.TerraformLog
-	(*TerraformChange)(nil),    // 16: ownship.agent.v1.TerraformChange
-	(*TerraformResult)(nil),    // 17: ownship.agent.v1.TerraformResult
-	(*BalancerUpdate)(nil),     // 18: ownship.agent.v1.BalancerUpdate
-	(*BalancerPeer)(nil),       // 19: ownship.agent.v1.BalancerPeer
-	(*VmImageSource)(nil),      // 20: ownship.agent.v1.VmImageSource
-	(*RhelSubscription)(nil),   // 21: ownship.agent.v1.RhelSubscription
-	(*FetchVmImage)(nil),       // 22: ownship.agent.v1.FetchVmImage
-	(*RemoveVmImage)(nil),      // 23: ownship.agent.v1.RemoveVmImage
-	(*ConvertPrepare)(nil),     // 24: ownship.agent.v1.ConvertPrepare
-	(*ConvertCommit)(nil),      // 25: ownship.agent.v1.ConvertCommit
-	(*ConvertRollback)(nil),    // 26: ownship.agent.v1.ConvertRollback
-	(*Adopt)(nil),              // 27: ownship.agent.v1.Adopt
-	(*Uninstall)(nil),          // 28: ownship.agent.v1.Uninstall
-	(*AdoptedWorkload)(nil),    // 29: ownship.agent.v1.AdoptedWorkload
-	(*DbQuery)(nil),            // 30: ownship.agent.v1.DbQuery
-	(*DbStatement)(nil),        // 31: ownship.agent.v1.DbStatement
-	(*DbValue)(nil),            // 32: ownship.agent.v1.DbValue
-	(*ListVolumeFiles)(nil),    // 33: ownship.agent.v1.ListVolumeFiles
-	(*ReadVolumeFile)(nil),     // 34: ownship.agent.v1.ReadVolumeFile
-	(*S3Target)(nil),           // 35: ownship.agent.v1.S3Target
-	(*ServiceDump)(nil),        // 36: ownship.agent.v1.ServiceDump
-	(*Backup)(nil),             // 37: ownship.agent.v1.Backup
-	(*RestoreBackup)(nil),      // 38: ownship.agent.v1.RestoreBackup
-	(*DeleteBackup)(nil),       // 39: ownship.agent.v1.DeleteBackup
-	(*DiskUsage)(nil),          // 40: ownship.agent.v1.DiskUsage
-	(*Prune)(nil),              // 41: ownship.agent.v1.Prune
-	(*CheckImageUpdate)(nil),   // 42: ownship.agent.v1.CheckImageUpdate
-	(*RequestState)(nil),       // 43: ownship.agent.v1.RequestState
-	(*Sleep)(nil),              // 44: ownship.agent.v1.Sleep
-	(*WakerConfig)(nil),        // 45: ownship.agent.v1.WakerConfig
-	(*Wake)(nil),               // 46: ownship.agent.v1.Wake
-	(*SetRootPassword)(nil),    // 47: ownship.agent.v1.SetRootPassword
-	(*RootPasswordResult)(nil), // 48: ownship.agent.v1.RootPasswordResult
-	(*RunCommand)(nil),         // 49: ownship.agent.v1.RunCommand
-	(*TerminalInput)(nil),      // 50: ownship.agent.v1.TerminalInput
-	(*TerminalExec)(nil),       // 51: ownship.agent.v1.TerminalExec
-	(*Deploy)(nil),             // 52: ownship.agent.v1.Deploy
-	(*VmImage)(nil),            // 53: ownship.agent.v1.VmImage
-	(*VmImageFetchStatus)(nil), // 54: ownship.agent.v1.VmImageFetchStatus
-	(*ComposeConfig)(nil),      // 55: ownship.agent.v1.ComposeConfig
-	(*LanTarget)(nil),          // 56: ownship.agent.v1.LanTarget
-	(*TailscaleTarget)(nil),    // 57: ownship.agent.v1.TailscaleTarget
-	(*DeployHooks)(nil),        // 58: ownship.agent.v1.DeployHooks
-	(*NetworkConfig)(nil),      // 59: ownship.agent.v1.NetworkConfig
-	(*RestoreHint)(nil),        // 60: ownship.agent.v1.RestoreHint
-	(*BasicAuth)(nil),          // 61: ownship.agent.v1.BasicAuth
-	(*RegistryAuth)(nil),       // 62: ownship.agent.v1.RegistryAuth
-	(*ProjectLink)(nil),        // 63: ownship.agent.v1.ProjectLink
-	(*VolumeMount)(nil),        // 64: ownship.agent.v1.VolumeMount
-	(*HealthcheckConfig)(nil),  // 65: ownship.agent.v1.HealthcheckConfig
-	(*CacheConfig)(nil),        // 66: ownship.agent.v1.CacheConfig
-	(*Destroy)(nil),            // 67: ownship.agent.v1.Destroy
-	(*RouteUpdate)(nil),        // 68: ownship.agent.v1.RouteUpdate
-	(*NetworkUpdate)(nil),      // 69: ownship.agent.v1.NetworkUpdate
-	(*AgentUpdate)(nil),        // 70: ownship.agent.v1.AgentUpdate
-	(*Event)(nil),              // 71: ownship.agent.v1.Event
-	(*FleetInventory)(nil),     // 72: ownship.agent.v1.FleetInventory
-	(*BlockDevice)(nil),        // 73: ownship.agent.v1.BlockDevice
-	(*NetInterface)(nil),       // 74: ownship.agent.v1.NetInterface
-	(*FleetUpdates)(nil),       // 75: ownship.agent.v1.FleetUpdates
-	(*PackageUpdate)(nil),      // 76: ownship.agent.v1.PackageUpdate
-	(*ZfsReport)(nil),          // 77: ownship.agent.v1.ZfsReport
-	(*ZfsPool)(nil),            // 78: ownship.agent.v1.ZfsPool
-	(*FleetRunOutput)(nil),     // 79: ownship.agent.v1.FleetRunOutput
-	(*FleetRunResult)(nil),     // 80: ownship.agent.v1.FleetRunResult
-	(*AppHealth)(nil),          // 81: ownship.agent.v1.AppHealth
-	(*ConvertResult)(nil),      // 82: ownship.agent.v1.ConvertResult
-	(*DbQueryResult)(nil),      // 83: ownship.agent.v1.DbQueryResult
-	(*DbResultSet)(nil),        // 84: ownship.agent.v1.DbResultSet
-	(*DbColumn)(nil),           // 85: ownship.agent.v1.DbColumn
-	(*DbRow)(nil),              // 86: ownship.agent.v1.DbRow
-	(*DbCell)(nil),             // 87: ownship.agent.v1.DbCell
-	(*HardwareReport)(nil),     // 88: ownship.agent.v1.HardwareReport
-	(*DiskHealth)(nil),         // 89: ownship.agent.v1.DiskHealth
-	(*Temperature)(nil),        // 90: ownship.agent.v1.Temperature
-	(*UpsStatus)(nil),          // 91: ownship.agent.v1.UpsStatus
-	(*VolumeFileEntry)(nil),    // 92: ownship.agent.v1.VolumeFileEntry
-	(*VolumeFileList)(nil),     // 93: ownship.agent.v1.VolumeFileList
-	(*RelayRequest)(nil),       // 94: ownship.agent.v1.RelayRequest
-	(*RelayHead)(nil),          // 95: ownship.agent.v1.RelayHead
-	(*RelayHeader)(nil),        // 96: ownship.agent.v1.RelayHeader
-	(*RelayResponse)(nil),      // 97: ownship.agent.v1.RelayResponse
-	(*VolumeFileChunk)(nil),    // 98: ownship.agent.v1.VolumeFileChunk
-	(*BackupResult)(nil),       // 99: ownship.agent.v1.BackupResult
-	(*DiskUsageReport)(nil),    // 100: ownship.agent.v1.DiskUsageReport
-	(*VolumeUsage)(nil),        // 101: ownship.agent.v1.VolumeUsage
-	(*ImageUpdateStatus)(nil),  // 102: ownship.agent.v1.ImageUpdateStatus
-	(*RuntimeLogChunk)(nil),    // 103: ownship.agent.v1.RuntimeLogChunk
-	(*Metrics)(nil),            // 104: ownship.agent.v1.Metrics
-	(*ProjectMetrics)(nil),     // 105: ownship.agent.v1.ProjectMetrics
-	(*SleepStateChanged)(nil),  // 106: ownship.agent.v1.SleepStateChanged
-	(*CommandResult)(nil),      // 107: ownship.agent.v1.CommandResult
-	(*TerminalOutput)(nil),     // 108: ownship.agent.v1.TerminalOutput
-	(*Hello)(nil),              // 109: ownship.agent.v1.Hello
-	(*EngineInfo)(nil),         // 110: ownship.agent.v1.EngineInfo
-	(*Gpu)(nil),                // 111: ownship.agent.v1.Gpu
-	(*NodeInfo)(nil),           // 112: ownship.agent.v1.NodeInfo
-	(*Lifecycle)(nil),          // 113: ownship.agent.v1.Lifecycle
-	(*LogChunk)(nil),           // 114: ownship.agent.v1.LogChunk
-	(*Deployed)(nil),           // 115: ownship.agent.v1.Deployed
-	(*Failure)(nil),            // 116: ownship.agent.v1.Failure
-	(*State)(nil),              // 117: ownship.agent.v1.State
-	(*ProjectState)(nil),       // 118: ownship.agent.v1.ProjectState
-	(*Heartbeat)(nil),          // 119: ownship.agent.v1.Heartbeat
-	(*Ack)(nil),                // 120: ownship.agent.v1.Ack
-	(*AgentInfo)(nil),          // 121: ownship.agent.v1.AgentInfo
-	(*RepoSource)(nil),         // 122: ownship.agent.v1.RepoSource
-	(*Resources)(nil),          // 123: ownship.agent.v1.Resources
-	(*BuildConfig)(nil),        // 124: ownship.agent.v1.BuildConfig
-	(*RuntimeConfig)(nil),      // 125: ownship.agent.v1.RuntimeConfig
-	(*CloudflareTarget)(nil),   // 126: ownship.agent.v1.CloudflareTarget
-	(*EnvEntry)(nil),           // 127: ownship.agent.v1.EnvEntry
-	(*ActualState)(nil),        // 128: ownship.agent.v1.ActualState
-	nil,                        // 129: ownship.agent.v1.TerraformRun.EnvEntry
+	(EndpointExposure)(0),      // 6: ownship.agent.v1.EndpointExposure
+	(*PairRequest)(nil),        // 7: ownship.agent.v1.PairRequest
+	(*PairResponse)(nil),       // 8: ownship.agent.v1.PairResponse
+	(*Command)(nil),            // 9: ownship.agent.v1.Command
+	(*FleetScan)(nil),          // 10: ownship.agent.v1.FleetScan
+	(*FleetApplyUpdates)(nil),  // 11: ownship.agent.v1.FleetApplyUpdates
+	(*ZfsScrub)(nil),           // 12: ownship.agent.v1.ZfsScrub
+	(*CancelDeploy)(nil),       // 13: ownship.agent.v1.CancelDeploy
+	(*TerraformRun)(nil),       // 14: ownship.agent.v1.TerraformRun
+	(*TerraformBackend)(nil),   // 15: ownship.agent.v1.TerraformBackend
+	(*TerraformLog)(nil),       // 16: ownship.agent.v1.TerraformLog
+	(*TerraformChange)(nil),    // 17: ownship.agent.v1.TerraformChange
+	(*TerraformResult)(nil),    // 18: ownship.agent.v1.TerraformResult
+	(*BalancerUpdate)(nil),     // 19: ownship.agent.v1.BalancerUpdate
+	(*BalancerPeer)(nil),       // 20: ownship.agent.v1.BalancerPeer
+	(*VmImageSource)(nil),      // 21: ownship.agent.v1.VmImageSource
+	(*RhelSubscription)(nil),   // 22: ownship.agent.v1.RhelSubscription
+	(*FetchVmImage)(nil),       // 23: ownship.agent.v1.FetchVmImage
+	(*RemoveVmImage)(nil),      // 24: ownship.agent.v1.RemoveVmImage
+	(*ConvertPrepare)(nil),     // 25: ownship.agent.v1.ConvertPrepare
+	(*ConvertCommit)(nil),      // 26: ownship.agent.v1.ConvertCommit
+	(*ConvertRollback)(nil),    // 27: ownship.agent.v1.ConvertRollback
+	(*Adopt)(nil),              // 28: ownship.agent.v1.Adopt
+	(*Uninstall)(nil),          // 29: ownship.agent.v1.Uninstall
+	(*AdoptedWorkload)(nil),    // 30: ownship.agent.v1.AdoptedWorkload
+	(*DbQuery)(nil),            // 31: ownship.agent.v1.DbQuery
+	(*DbStatement)(nil),        // 32: ownship.agent.v1.DbStatement
+	(*DbValue)(nil),            // 33: ownship.agent.v1.DbValue
+	(*ListVolumeFiles)(nil),    // 34: ownship.agent.v1.ListVolumeFiles
+	(*ReadVolumeFile)(nil),     // 35: ownship.agent.v1.ReadVolumeFile
+	(*S3Target)(nil),           // 36: ownship.agent.v1.S3Target
+	(*ServiceDump)(nil),        // 37: ownship.agent.v1.ServiceDump
+	(*Backup)(nil),             // 38: ownship.agent.v1.Backup
+	(*RestoreBackup)(nil),      // 39: ownship.agent.v1.RestoreBackup
+	(*DeleteBackup)(nil),       // 40: ownship.agent.v1.DeleteBackup
+	(*DiskUsage)(nil),          // 41: ownship.agent.v1.DiskUsage
+	(*Prune)(nil),              // 42: ownship.agent.v1.Prune
+	(*CheckImageUpdate)(nil),   // 43: ownship.agent.v1.CheckImageUpdate
+	(*RequestState)(nil),       // 44: ownship.agent.v1.RequestState
+	(*Sleep)(nil),              // 45: ownship.agent.v1.Sleep
+	(*WakerConfig)(nil),        // 46: ownship.agent.v1.WakerConfig
+	(*Wake)(nil),               // 47: ownship.agent.v1.Wake
+	(*SetRootPassword)(nil),    // 48: ownship.agent.v1.SetRootPassword
+	(*RootPasswordResult)(nil), // 49: ownship.agent.v1.RootPasswordResult
+	(*RunCommand)(nil),         // 50: ownship.agent.v1.RunCommand
+	(*TerminalInput)(nil),      // 51: ownship.agent.v1.TerminalInput
+	(*TerminalExec)(nil),       // 52: ownship.agent.v1.TerminalExec
+	(*Deploy)(nil),             // 53: ownship.agent.v1.Deploy
+	(*VmImage)(nil),            // 54: ownship.agent.v1.VmImage
+	(*VmImageFetchStatus)(nil), // 55: ownship.agent.v1.VmImageFetchStatus
+	(*ComposeConfig)(nil),      // 56: ownship.agent.v1.ComposeConfig
+	(*LanTarget)(nil),          // 57: ownship.agent.v1.LanTarget
+	(*TailscaleTarget)(nil),    // 58: ownship.agent.v1.TailscaleTarget
+	(*DeployHooks)(nil),        // 59: ownship.agent.v1.DeployHooks
+	(*NetworkConfig)(nil),      // 60: ownship.agent.v1.NetworkConfig
+	(*RestoreHint)(nil),        // 61: ownship.agent.v1.RestoreHint
+	(*BasicAuth)(nil),          // 62: ownship.agent.v1.BasicAuth
+	(*RegistryAuth)(nil),       // 63: ownship.agent.v1.RegistryAuth
+	(*ProjectLink)(nil),        // 64: ownship.agent.v1.ProjectLink
+	(*VolumeMount)(nil),        // 65: ownship.agent.v1.VolumeMount
+	(*HealthcheckConfig)(nil),  // 66: ownship.agent.v1.HealthcheckConfig
+	(*CacheConfig)(nil),        // 67: ownship.agent.v1.CacheConfig
+	(*Destroy)(nil),            // 68: ownship.agent.v1.Destroy
+	(*RouteUpdate)(nil),        // 69: ownship.agent.v1.RouteUpdate
+	(*NetworkUpdate)(nil),      // 70: ownship.agent.v1.NetworkUpdate
+	(*AgentUpdate)(nil),        // 71: ownship.agent.v1.AgentUpdate
+	(*Event)(nil),              // 72: ownship.agent.v1.Event
+	(*FleetInventory)(nil),     // 73: ownship.agent.v1.FleetInventory
+	(*BlockDevice)(nil),        // 74: ownship.agent.v1.BlockDevice
+	(*NetInterface)(nil),       // 75: ownship.agent.v1.NetInterface
+	(*FleetUpdates)(nil),       // 76: ownship.agent.v1.FleetUpdates
+	(*PackageUpdate)(nil),      // 77: ownship.agent.v1.PackageUpdate
+	(*ZfsReport)(nil),          // 78: ownship.agent.v1.ZfsReport
+	(*ZfsPool)(nil),            // 79: ownship.agent.v1.ZfsPool
+	(*FleetRunOutput)(nil),     // 80: ownship.agent.v1.FleetRunOutput
+	(*FleetRunResult)(nil),     // 81: ownship.agent.v1.FleetRunResult
+	(*AppHealth)(nil),          // 82: ownship.agent.v1.AppHealth
+	(*ConvertResult)(nil),      // 83: ownship.agent.v1.ConvertResult
+	(*DbQueryResult)(nil),      // 84: ownship.agent.v1.DbQueryResult
+	(*DbResultSet)(nil),        // 85: ownship.agent.v1.DbResultSet
+	(*DbColumn)(nil),           // 86: ownship.agent.v1.DbColumn
+	(*DbRow)(nil),              // 87: ownship.agent.v1.DbRow
+	(*DbCell)(nil),             // 88: ownship.agent.v1.DbCell
+	(*HardwareReport)(nil),     // 89: ownship.agent.v1.HardwareReport
+	(*DiskHealth)(nil),         // 90: ownship.agent.v1.DiskHealth
+	(*Temperature)(nil),        // 91: ownship.agent.v1.Temperature
+	(*UpsStatus)(nil),          // 92: ownship.agent.v1.UpsStatus
+	(*VolumeFileEntry)(nil),    // 93: ownship.agent.v1.VolumeFileEntry
+	(*VolumeFileList)(nil),     // 94: ownship.agent.v1.VolumeFileList
+	(*RelayRequest)(nil),       // 95: ownship.agent.v1.RelayRequest
+	(*RelayHead)(nil),          // 96: ownship.agent.v1.RelayHead
+	(*RelayHeader)(nil),        // 97: ownship.agent.v1.RelayHeader
+	(*RelayResponse)(nil),      // 98: ownship.agent.v1.RelayResponse
+	(*VolumeFileChunk)(nil),    // 99: ownship.agent.v1.VolumeFileChunk
+	(*BackupResult)(nil),       // 100: ownship.agent.v1.BackupResult
+	(*DiskUsageReport)(nil),    // 101: ownship.agent.v1.DiskUsageReport
+	(*VolumeUsage)(nil),        // 102: ownship.agent.v1.VolumeUsage
+	(*ImageUpdateStatus)(nil),  // 103: ownship.agent.v1.ImageUpdateStatus
+	(*RuntimeLogChunk)(nil),    // 104: ownship.agent.v1.RuntimeLogChunk
+	(*Metrics)(nil),            // 105: ownship.agent.v1.Metrics
+	(*ProjectMetrics)(nil),     // 106: ownship.agent.v1.ProjectMetrics
+	(*SleepStateChanged)(nil),  // 107: ownship.agent.v1.SleepStateChanged
+	(*CommandResult)(nil),      // 108: ownship.agent.v1.CommandResult
+	(*TerminalOutput)(nil),     // 109: ownship.agent.v1.TerminalOutput
+	(*Hello)(nil),              // 110: ownship.agent.v1.Hello
+	(*EngineInfo)(nil),         // 111: ownship.agent.v1.EngineInfo
+	(*Gpu)(nil),                // 112: ownship.agent.v1.Gpu
+	(*NodeInfo)(nil),           // 113: ownship.agent.v1.NodeInfo
+	(*Lifecycle)(nil),          // 114: ownship.agent.v1.Lifecycle
+	(*LogChunk)(nil),           // 115: ownship.agent.v1.LogChunk
+	(*Deployed)(nil),           // 116: ownship.agent.v1.Deployed
+	(*Failure)(nil),            // 117: ownship.agent.v1.Failure
+	(*State)(nil),              // 118: ownship.agent.v1.State
+	(*ProjectState)(nil),       // 119: ownship.agent.v1.ProjectState
+	(*Heartbeat)(nil),          // 120: ownship.agent.v1.Heartbeat
+	(*Ack)(nil),                // 121: ownship.agent.v1.Ack
+	(*AgentInfo)(nil),          // 122: ownship.agent.v1.AgentInfo
+	(*RepoSource)(nil),         // 123: ownship.agent.v1.RepoSource
+	(*Resources)(nil),          // 124: ownship.agent.v1.Resources
+	(*BuildConfig)(nil),        // 125: ownship.agent.v1.BuildConfig
+	(*RuntimeConfig)(nil),      // 126: ownship.agent.v1.RuntimeConfig
+	(*CloudflareTarget)(nil),   // 127: ownship.agent.v1.CloudflareTarget
+	(*EnvEntry)(nil),           // 128: ownship.agent.v1.EnvEntry
+	(*ActualState)(nil),        // 129: ownship.agent.v1.ActualState
+	(*EndpointSpec)(nil),       // 130: ownship.agent.v1.EndpointSpec
+	(*EndpointUpdate)(nil),     // 131: ownship.agent.v1.EndpointUpdate
+	(*EndpointRemove)(nil),     // 132: ownship.agent.v1.EndpointRemove
+	(*EndpointResult)(nil),     // 133: ownship.agent.v1.EndpointResult
+	nil,                        // 134: ownship.agent.v1.TerraformRun.EnvEntry
 }
 var file_ownship_agent_v1_agent_proto_depIdxs = []int32{
-	121, // 0: ownship.agent.v1.PairRequest.agent:type_name -> ownship.agent.v1.AgentInfo
-	52,  // 1: ownship.agent.v1.Command.deploy:type_name -> ownship.agent.v1.Deploy
-	67,  // 2: ownship.agent.v1.Command.destroy:type_name -> ownship.agent.v1.Destroy
-	70,  // 3: ownship.agent.v1.Command.agent_update:type_name -> ownship.agent.v1.AgentUpdate
-	68,  // 4: ownship.agent.v1.Command.route_update:type_name -> ownship.agent.v1.RouteUpdate
-	44,  // 5: ownship.agent.v1.Command.sleep:type_name -> ownship.agent.v1.Sleep
-	46,  // 6: ownship.agent.v1.Command.wake:type_name -> ownship.agent.v1.Wake
-	49,  // 7: ownship.agent.v1.Command.run_command:type_name -> ownship.agent.v1.RunCommand
-	50,  // 8: ownship.agent.v1.Command.terminal_input:type_name -> ownship.agent.v1.TerminalInput
-	43,  // 9: ownship.agent.v1.Command.request_state:type_name -> ownship.agent.v1.RequestState
-	37,  // 10: ownship.agent.v1.Command.backup:type_name -> ownship.agent.v1.Backup
-	38,  // 11: ownship.agent.v1.Command.restore_backup:type_name -> ownship.agent.v1.RestoreBackup
-	39,  // 12: ownship.agent.v1.Command.delete_backup:type_name -> ownship.agent.v1.DeleteBackup
-	40,  // 13: ownship.agent.v1.Command.disk_usage:type_name -> ownship.agent.v1.DiskUsage
-	41,  // 14: ownship.agent.v1.Command.prune:type_name -> ownship.agent.v1.Prune
-	42,  // 15: ownship.agent.v1.Command.check_image_update:type_name -> ownship.agent.v1.CheckImageUpdate
-	33,  // 16: ownship.agent.v1.Command.list_volume_files:type_name -> ownship.agent.v1.ListVolumeFiles
-	34,  // 17: ownship.agent.v1.Command.read_volume_file:type_name -> ownship.agent.v1.ReadVolumeFile
-	69,  // 18: ownship.agent.v1.Command.network_update:type_name -> ownship.agent.v1.NetworkUpdate
-	94,  // 19: ownship.agent.v1.Command.relay_request:type_name -> ownship.agent.v1.RelayRequest
-	30,  // 20: ownship.agent.v1.Command.db_query:type_name -> ownship.agent.v1.DbQuery
-	27,  // 21: ownship.agent.v1.Command.adopt:type_name -> ownship.agent.v1.Adopt
-	28,  // 22: ownship.agent.v1.Command.uninstall:type_name -> ownship.agent.v1.Uninstall
-	24,  // 23: ownship.agent.v1.Command.convert_prepare:type_name -> ownship.agent.v1.ConvertPrepare
-	25,  // 24: ownship.agent.v1.Command.convert_commit:type_name -> ownship.agent.v1.ConvertCommit
-	26,  // 25: ownship.agent.v1.Command.convert_rollback:type_name -> ownship.agent.v1.ConvertRollback
-	22,  // 26: ownship.agent.v1.Command.fetch_vm_image:type_name -> ownship.agent.v1.FetchVmImage
-	23,  // 27: ownship.agent.v1.Command.remove_vm_image:type_name -> ownship.agent.v1.RemoveVmImage
-	47,  // 28: ownship.agent.v1.Command.set_root_password:type_name -> ownship.agent.v1.SetRootPassword
-	18,  // 29: ownship.agent.v1.Command.balancer_update:type_name -> ownship.agent.v1.BalancerUpdate
-	13,  // 30: ownship.agent.v1.Command.terraform_run:type_name -> ownship.agent.v1.TerraformRun
-	12,  // 31: ownship.agent.v1.Command.cancel_deploy:type_name -> ownship.agent.v1.CancelDeploy
-	9,   // 32: ownship.agent.v1.Command.fleet_scan:type_name -> ownship.agent.v1.FleetScan
-	10,  // 33: ownship.agent.v1.Command.fleet_apply_updates:type_name -> ownship.agent.v1.FleetApplyUpdates
-	11,  // 34: ownship.agent.v1.Command.zfs_scrub:type_name -> ownship.agent.v1.ZfsScrub
-	122, // 35: ownship.agent.v1.TerraformRun.repo:type_name -> ownship.agent.v1.RepoSource
-	129, // 36: ownship.agent.v1.TerraformRun.env:type_name -> ownship.agent.v1.TerraformRun.EnvEntry
-	14,  // 37: ownship.agent.v1.TerraformRun.backend:type_name -> ownship.agent.v1.TerraformBackend
-	4,   // 38: ownship.agent.v1.TerraformLog.stream:type_name -> ownship.agent.v1.LogStream
-	16,  // 39: ownship.agent.v1.TerraformResult.changes:type_name -> ownship.agent.v1.TerraformChange
-	19,  // 40: ownship.agent.v1.BalancerUpdate.peers:type_name -> ownship.agent.v1.BalancerPeer
-	126, // 41: ownship.agent.v1.BalancerUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	20,  // 42: ownship.agent.v1.FetchVmImage.source:type_name -> ownship.agent.v1.VmImageSource
-	1,   // 43: ownship.agent.v1.ConvertPrepare.to_kind:type_name -> ownship.agent.v1.GuestKind
-	123, // 44: ownship.agent.v1.ConvertPrepare.resources:type_name -> ownship.agent.v1.Resources
-	59,  // 45: ownship.agent.v1.ConvertPrepare.network:type_name -> ownship.agent.v1.NetworkConfig
-	2,   // 46: ownship.agent.v1.ConvertPrepare.container_engine:type_name -> ownship.agent.v1.ContainerEngine
-	20,  // 47: ownship.agent.v1.ConvertPrepare.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
-	21,  // 48: ownship.agent.v1.ConvertPrepare.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
-	29,  // 49: ownship.agent.v1.Adopt.workloads:type_name -> ownship.agent.v1.AdoptedWorkload
-	1,   // 50: ownship.agent.v1.AdoptedWorkload.guest_kind:type_name -> ownship.agent.v1.GuestKind
-	31,  // 51: ownship.agent.v1.DbQuery.statements:type_name -> ownship.agent.v1.DbStatement
-	32,  // 52: ownship.agent.v1.DbStatement.params:type_name -> ownship.agent.v1.DbValue
-	36,  // 53: ownship.agent.v1.Backup.service:type_name -> ownship.agent.v1.ServiceDump
-	35,  // 54: ownship.agent.v1.Backup.s3:type_name -> ownship.agent.v1.S3Target
-	36,  // 55: ownship.agent.v1.RestoreBackup.service:type_name -> ownship.agent.v1.ServiceDump
-	35,  // 56: ownship.agent.v1.RestoreBackup.s3:type_name -> ownship.agent.v1.S3Target
-	35,  // 57: ownship.agent.v1.DeleteBackup.s3:type_name -> ownship.agent.v1.S3Target
-	62,  // 58: ownship.agent.v1.CheckImageUpdate.auth:type_name -> ownship.agent.v1.RegistryAuth
-	45,  // 59: ownship.agent.v1.Sleep.waker:type_name -> ownship.agent.v1.WakerConfig
-	65,  // 60: ownship.agent.v1.WakerConfig.health:type_name -> ownship.agent.v1.HealthcheckConfig
-	51,  // 61: ownship.agent.v1.TerminalInput.exec:type_name -> ownship.agent.v1.TerminalExec
-	0,   // 62: ownship.agent.v1.TerminalInput.target:type_name -> ownship.agent.v1.TerminalTarget
-	127, // 63: ownship.agent.v1.TerminalExec.env:type_name -> ownship.agent.v1.EnvEntry
-	122, // 64: ownship.agent.v1.Deploy.repo:type_name -> ownship.agent.v1.RepoSource
-	123, // 65: ownship.agent.v1.Deploy.resources:type_name -> ownship.agent.v1.Resources
-	124, // 66: ownship.agent.v1.Deploy.build:type_name -> ownship.agent.v1.BuildConfig
-	125, // 67: ownship.agent.v1.Deploy.runtime:type_name -> ownship.agent.v1.RuntimeConfig
-	126, // 68: ownship.agent.v1.Deploy.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	127, // 69: ownship.agent.v1.Deploy.env:type_name -> ownship.agent.v1.EnvEntry
-	65,  // 70: ownship.agent.v1.Deploy.health:type_name -> ownship.agent.v1.HealthcheckConfig
-	66,  // 71: ownship.agent.v1.Deploy.cache:type_name -> ownship.agent.v1.CacheConfig
-	64,  // 72: ownship.agent.v1.Deploy.volumes:type_name -> ownship.agent.v1.VolumeMount
-	62,  // 73: ownship.agent.v1.Deploy.registry_auth:type_name -> ownship.agent.v1.RegistryAuth
-	61,  // 74: ownship.agent.v1.Deploy.basic_auth:type_name -> ownship.agent.v1.BasicAuth
-	63,  // 75: ownship.agent.v1.Deploy.links:type_name -> ownship.agent.v1.ProjectLink
-	60,  // 76: ownship.agent.v1.Deploy.restore:type_name -> ownship.agent.v1.RestoreHint
-	59,  // 77: ownship.agent.v1.Deploy.network:type_name -> ownship.agent.v1.NetworkConfig
-	58,  // 78: ownship.agent.v1.Deploy.hooks:type_name -> ownship.agent.v1.DeployHooks
-	56,  // 79: ownship.agent.v1.Deploy.lan:type_name -> ownship.agent.v1.LanTarget
-	57,  // 80: ownship.agent.v1.Deploy.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
-	55,  // 81: ownship.agent.v1.Deploy.compose:type_name -> ownship.agent.v1.ComposeConfig
-	2,   // 82: ownship.agent.v1.Deploy.container_engine:type_name -> ownship.agent.v1.ContainerEngine
-	1,   // 83: ownship.agent.v1.Deploy.guest_kind:type_name -> ownship.agent.v1.GuestKind
-	20,  // 84: ownship.agent.v1.Deploy.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
-	21,  // 85: ownship.agent.v1.Deploy.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
-	35,  // 86: ownship.agent.v1.RestoreHint.s3:type_name -> ownship.agent.v1.S3Target
-	126, // 87: ownship.agent.v1.RouteUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	56,  // 88: ownship.agent.v1.RouteUpdate.lan:type_name -> ownship.agent.v1.LanTarget
-	59,  // 89: ownship.agent.v1.NetworkUpdate.network:type_name -> ownship.agent.v1.NetworkConfig
-	109, // 90: ownship.agent.v1.Event.hello:type_name -> ownship.agent.v1.Hello
-	113, // 91: ownship.agent.v1.Event.lifecycle:type_name -> ownship.agent.v1.Lifecycle
-	114, // 92: ownship.agent.v1.Event.log:type_name -> ownship.agent.v1.LogChunk
-	115, // 93: ownship.agent.v1.Event.deployed:type_name -> ownship.agent.v1.Deployed
-	116, // 94: ownship.agent.v1.Event.error:type_name -> ownship.agent.v1.Failure
-	117, // 95: ownship.agent.v1.Event.state:type_name -> ownship.agent.v1.State
-	119, // 96: ownship.agent.v1.Event.heartbeat:type_name -> ownship.agent.v1.Heartbeat
-	120, // 97: ownship.agent.v1.Event.ack:type_name -> ownship.agent.v1.Ack
-	103, // 98: ownship.agent.v1.Event.runtime_log:type_name -> ownship.agent.v1.RuntimeLogChunk
-	104, // 99: ownship.agent.v1.Event.metrics:type_name -> ownship.agent.v1.Metrics
-	106, // 100: ownship.agent.v1.Event.sleep_state:type_name -> ownship.agent.v1.SleepStateChanged
-	107, // 101: ownship.agent.v1.Event.command_result:type_name -> ownship.agent.v1.CommandResult
-	108, // 102: ownship.agent.v1.Event.terminal_output:type_name -> ownship.agent.v1.TerminalOutput
-	99,  // 103: ownship.agent.v1.Event.backup_result:type_name -> ownship.agent.v1.BackupResult
-	100, // 104: ownship.agent.v1.Event.disk_usage:type_name -> ownship.agent.v1.DiskUsageReport
-	102, // 105: ownship.agent.v1.Event.image_update:type_name -> ownship.agent.v1.ImageUpdateStatus
-	93,  // 106: ownship.agent.v1.Event.volume_file_list:type_name -> ownship.agent.v1.VolumeFileList
-	98,  // 107: ownship.agent.v1.Event.volume_file_chunk:type_name -> ownship.agent.v1.VolumeFileChunk
-	88,  // 108: ownship.agent.v1.Event.hardware:type_name -> ownship.agent.v1.HardwareReport
-	97,  // 109: ownship.agent.v1.Event.relay_response:type_name -> ownship.agent.v1.RelayResponse
-	83,  // 110: ownship.agent.v1.Event.db_query_result:type_name -> ownship.agent.v1.DbQueryResult
-	82,  // 111: ownship.agent.v1.Event.convert_result:type_name -> ownship.agent.v1.ConvertResult
-	54,  // 112: ownship.agent.v1.Event.vm_image_fetch_status:type_name -> ownship.agent.v1.VmImageFetchStatus
-	81,  // 113: ownship.agent.v1.Event.app_health:type_name -> ownship.agent.v1.AppHealth
-	48,  // 114: ownship.agent.v1.Event.root_password_result:type_name -> ownship.agent.v1.RootPasswordResult
-	15,  // 115: ownship.agent.v1.Event.terraform_log:type_name -> ownship.agent.v1.TerraformLog
-	17,  // 116: ownship.agent.v1.Event.terraform_result:type_name -> ownship.agent.v1.TerraformResult
-	72,  // 117: ownship.agent.v1.Event.fleet_inventory:type_name -> ownship.agent.v1.FleetInventory
-	75,  // 118: ownship.agent.v1.Event.fleet_updates:type_name -> ownship.agent.v1.FleetUpdates
-	77,  // 119: ownship.agent.v1.Event.zfs_report:type_name -> ownship.agent.v1.ZfsReport
-	79,  // 120: ownship.agent.v1.Event.fleet_run_output:type_name -> ownship.agent.v1.FleetRunOutput
-	80,  // 121: ownship.agent.v1.Event.fleet_run_result:type_name -> ownship.agent.v1.FleetRunResult
-	73,  // 122: ownship.agent.v1.FleetInventory.disks:type_name -> ownship.agent.v1.BlockDevice
-	74,  // 123: ownship.agent.v1.FleetInventory.interfaces:type_name -> ownship.agent.v1.NetInterface
-	111, // 124: ownship.agent.v1.FleetInventory.gpus:type_name -> ownship.agent.v1.Gpu
-	76,  // 125: ownship.agent.v1.FleetUpdates.packages:type_name -> ownship.agent.v1.PackageUpdate
-	78,  // 126: ownship.agent.v1.ZfsReport.pools:type_name -> ownship.agent.v1.ZfsPool
-	84,  // 127: ownship.agent.v1.DbQueryResult.results:type_name -> ownship.agent.v1.DbResultSet
-	85,  // 128: ownship.agent.v1.DbResultSet.columns:type_name -> ownship.agent.v1.DbColumn
-	86,  // 129: ownship.agent.v1.DbResultSet.rows:type_name -> ownship.agent.v1.DbRow
-	87,  // 130: ownship.agent.v1.DbRow.cells:type_name -> ownship.agent.v1.DbCell
-	89,  // 131: ownship.agent.v1.HardwareReport.disks:type_name -> ownship.agent.v1.DiskHealth
-	90,  // 132: ownship.agent.v1.HardwareReport.temperatures:type_name -> ownship.agent.v1.Temperature
-	91,  // 133: ownship.agent.v1.HardwareReport.ups:type_name -> ownship.agent.v1.UpsStatus
-	92,  // 134: ownship.agent.v1.VolumeFileList.entries:type_name -> ownship.agent.v1.VolumeFileEntry
-	95,  // 135: ownship.agent.v1.RelayRequest.head:type_name -> ownship.agent.v1.RelayHead
-	96,  // 136: ownship.agent.v1.RelayHead.headers:type_name -> ownship.agent.v1.RelayHeader
-	95,  // 137: ownship.agent.v1.RelayResponse.head:type_name -> ownship.agent.v1.RelayHead
-	101, // 138: ownship.agent.v1.DiskUsageReport.volumes:type_name -> ownship.agent.v1.VolumeUsage
-	4,   // 139: ownship.agent.v1.RuntimeLogChunk.stream:type_name -> ownship.agent.v1.LogStream
-	105, // 140: ownship.agent.v1.Metrics.samples:type_name -> ownship.agent.v1.ProjectMetrics
-	121, // 141: ownship.agent.v1.Hello.agent:type_name -> ownship.agent.v1.AgentInfo
-	112, // 142: ownship.agent.v1.Hello.nodes:type_name -> ownship.agent.v1.NodeInfo
-	111, // 143: ownship.agent.v1.Hello.gpus:type_name -> ownship.agent.v1.Gpu
-	110, // 144: ownship.agent.v1.Hello.engines:type_name -> ownship.agent.v1.EngineInfo
-	53,  // 145: ownship.agent.v1.Hello.vm_images:type_name -> ownship.agent.v1.VmImage
-	2,   // 146: ownship.agent.v1.EngineInfo.kind:type_name -> ownship.agent.v1.ContainerEngine
-	3,   // 147: ownship.agent.v1.Lifecycle.phase:type_name -> ownship.agent.v1.Phase
-	4,   // 148: ownship.agent.v1.LogChunk.stream:type_name -> ownship.agent.v1.LogStream
-	128, // 149: ownship.agent.v1.Deployed.actual:type_name -> ownship.agent.v1.ActualState
-	1,   // 150: ownship.agent.v1.Deployed.guest_kind:type_name -> ownship.agent.v1.GuestKind
-	118, // 151: ownship.agent.v1.State.projects:type_name -> ownship.agent.v1.ProjectState
-	112, // 152: ownship.agent.v1.Heartbeat.nodes:type_name -> ownship.agent.v1.NodeInfo
-	5,   // 153: ownship.agent.v1.BuildConfig.type:type_name -> ownship.agent.v1.BuildType
-	6,   // 154: ownship.agent.v1.AgentService.Pair:input_type -> ownship.agent.v1.PairRequest
-	71,  // 155: ownship.agent.v1.AgentService.Connect:input_type -> ownship.agent.v1.Event
-	7,   // 156: ownship.agent.v1.AgentService.Pair:output_type -> ownship.agent.v1.PairResponse
-	8,   // 157: ownship.agent.v1.AgentService.Connect:output_type -> ownship.agent.v1.Command
-	156, // [156:158] is the sub-list for method output_type
-	154, // [154:156] is the sub-list for method input_type
-	154, // [154:154] is the sub-list for extension type_name
-	154, // [154:154] is the sub-list for extension extendee
-	0,   // [0:154] is the sub-list for field type_name
+	122, // 0: ownship.agent.v1.PairRequest.agent:type_name -> ownship.agent.v1.AgentInfo
+	53,  // 1: ownship.agent.v1.Command.deploy:type_name -> ownship.agent.v1.Deploy
+	68,  // 2: ownship.agent.v1.Command.destroy:type_name -> ownship.agent.v1.Destroy
+	71,  // 3: ownship.agent.v1.Command.agent_update:type_name -> ownship.agent.v1.AgentUpdate
+	69,  // 4: ownship.agent.v1.Command.route_update:type_name -> ownship.agent.v1.RouteUpdate
+	45,  // 5: ownship.agent.v1.Command.sleep:type_name -> ownship.agent.v1.Sleep
+	47,  // 6: ownship.agent.v1.Command.wake:type_name -> ownship.agent.v1.Wake
+	50,  // 7: ownship.agent.v1.Command.run_command:type_name -> ownship.agent.v1.RunCommand
+	51,  // 8: ownship.agent.v1.Command.terminal_input:type_name -> ownship.agent.v1.TerminalInput
+	44,  // 9: ownship.agent.v1.Command.request_state:type_name -> ownship.agent.v1.RequestState
+	38,  // 10: ownship.agent.v1.Command.backup:type_name -> ownship.agent.v1.Backup
+	39,  // 11: ownship.agent.v1.Command.restore_backup:type_name -> ownship.agent.v1.RestoreBackup
+	40,  // 12: ownship.agent.v1.Command.delete_backup:type_name -> ownship.agent.v1.DeleteBackup
+	41,  // 13: ownship.agent.v1.Command.disk_usage:type_name -> ownship.agent.v1.DiskUsage
+	42,  // 14: ownship.agent.v1.Command.prune:type_name -> ownship.agent.v1.Prune
+	43,  // 15: ownship.agent.v1.Command.check_image_update:type_name -> ownship.agent.v1.CheckImageUpdate
+	34,  // 16: ownship.agent.v1.Command.list_volume_files:type_name -> ownship.agent.v1.ListVolumeFiles
+	35,  // 17: ownship.agent.v1.Command.read_volume_file:type_name -> ownship.agent.v1.ReadVolumeFile
+	70,  // 18: ownship.agent.v1.Command.network_update:type_name -> ownship.agent.v1.NetworkUpdate
+	95,  // 19: ownship.agent.v1.Command.relay_request:type_name -> ownship.agent.v1.RelayRequest
+	31,  // 20: ownship.agent.v1.Command.db_query:type_name -> ownship.agent.v1.DbQuery
+	28,  // 21: ownship.agent.v1.Command.adopt:type_name -> ownship.agent.v1.Adopt
+	29,  // 22: ownship.agent.v1.Command.uninstall:type_name -> ownship.agent.v1.Uninstall
+	25,  // 23: ownship.agent.v1.Command.convert_prepare:type_name -> ownship.agent.v1.ConvertPrepare
+	26,  // 24: ownship.agent.v1.Command.convert_commit:type_name -> ownship.agent.v1.ConvertCommit
+	27,  // 25: ownship.agent.v1.Command.convert_rollback:type_name -> ownship.agent.v1.ConvertRollback
+	23,  // 26: ownship.agent.v1.Command.fetch_vm_image:type_name -> ownship.agent.v1.FetchVmImage
+	24,  // 27: ownship.agent.v1.Command.remove_vm_image:type_name -> ownship.agent.v1.RemoveVmImage
+	48,  // 28: ownship.agent.v1.Command.set_root_password:type_name -> ownship.agent.v1.SetRootPassword
+	19,  // 29: ownship.agent.v1.Command.balancer_update:type_name -> ownship.agent.v1.BalancerUpdate
+	14,  // 30: ownship.agent.v1.Command.terraform_run:type_name -> ownship.agent.v1.TerraformRun
+	13,  // 31: ownship.agent.v1.Command.cancel_deploy:type_name -> ownship.agent.v1.CancelDeploy
+	10,  // 32: ownship.agent.v1.Command.fleet_scan:type_name -> ownship.agent.v1.FleetScan
+	11,  // 33: ownship.agent.v1.Command.fleet_apply_updates:type_name -> ownship.agent.v1.FleetApplyUpdates
+	12,  // 34: ownship.agent.v1.Command.zfs_scrub:type_name -> ownship.agent.v1.ZfsScrub
+	131, // 35: ownship.agent.v1.Command.endpoint_update:type_name -> ownship.agent.v1.EndpointUpdate
+	132, // 36: ownship.agent.v1.Command.endpoint_remove:type_name -> ownship.agent.v1.EndpointRemove
+	123, // 37: ownship.agent.v1.TerraformRun.repo:type_name -> ownship.agent.v1.RepoSource
+	134, // 38: ownship.agent.v1.TerraformRun.env:type_name -> ownship.agent.v1.TerraformRun.EnvEntry
+	15,  // 39: ownship.agent.v1.TerraformRun.backend:type_name -> ownship.agent.v1.TerraformBackend
+	4,   // 40: ownship.agent.v1.TerraformLog.stream:type_name -> ownship.agent.v1.LogStream
+	17,  // 41: ownship.agent.v1.TerraformResult.changes:type_name -> ownship.agent.v1.TerraformChange
+	20,  // 42: ownship.agent.v1.BalancerUpdate.peers:type_name -> ownship.agent.v1.BalancerPeer
+	127, // 43: ownship.agent.v1.BalancerUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	21,  // 44: ownship.agent.v1.FetchVmImage.source:type_name -> ownship.agent.v1.VmImageSource
+	1,   // 45: ownship.agent.v1.ConvertPrepare.to_kind:type_name -> ownship.agent.v1.GuestKind
+	124, // 46: ownship.agent.v1.ConvertPrepare.resources:type_name -> ownship.agent.v1.Resources
+	60,  // 47: ownship.agent.v1.ConvertPrepare.network:type_name -> ownship.agent.v1.NetworkConfig
+	2,   // 48: ownship.agent.v1.ConvertPrepare.container_engine:type_name -> ownship.agent.v1.ContainerEngine
+	21,  // 49: ownship.agent.v1.ConvertPrepare.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
+	22,  // 50: ownship.agent.v1.ConvertPrepare.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
+	30,  // 51: ownship.agent.v1.Adopt.workloads:type_name -> ownship.agent.v1.AdoptedWorkload
+	1,   // 52: ownship.agent.v1.AdoptedWorkload.guest_kind:type_name -> ownship.agent.v1.GuestKind
+	32,  // 53: ownship.agent.v1.DbQuery.statements:type_name -> ownship.agent.v1.DbStatement
+	33,  // 54: ownship.agent.v1.DbStatement.params:type_name -> ownship.agent.v1.DbValue
+	37,  // 55: ownship.agent.v1.Backup.service:type_name -> ownship.agent.v1.ServiceDump
+	36,  // 56: ownship.agent.v1.Backup.s3:type_name -> ownship.agent.v1.S3Target
+	37,  // 57: ownship.agent.v1.RestoreBackup.service:type_name -> ownship.agent.v1.ServiceDump
+	36,  // 58: ownship.agent.v1.RestoreBackup.s3:type_name -> ownship.agent.v1.S3Target
+	36,  // 59: ownship.agent.v1.DeleteBackup.s3:type_name -> ownship.agent.v1.S3Target
+	63,  // 60: ownship.agent.v1.CheckImageUpdate.auth:type_name -> ownship.agent.v1.RegistryAuth
+	46,  // 61: ownship.agent.v1.Sleep.waker:type_name -> ownship.agent.v1.WakerConfig
+	66,  // 62: ownship.agent.v1.WakerConfig.health:type_name -> ownship.agent.v1.HealthcheckConfig
+	52,  // 63: ownship.agent.v1.TerminalInput.exec:type_name -> ownship.agent.v1.TerminalExec
+	0,   // 64: ownship.agent.v1.TerminalInput.target:type_name -> ownship.agent.v1.TerminalTarget
+	128, // 65: ownship.agent.v1.TerminalExec.env:type_name -> ownship.agent.v1.EnvEntry
+	123, // 66: ownship.agent.v1.Deploy.repo:type_name -> ownship.agent.v1.RepoSource
+	124, // 67: ownship.agent.v1.Deploy.resources:type_name -> ownship.agent.v1.Resources
+	125, // 68: ownship.agent.v1.Deploy.build:type_name -> ownship.agent.v1.BuildConfig
+	126, // 69: ownship.agent.v1.Deploy.runtime:type_name -> ownship.agent.v1.RuntimeConfig
+	127, // 70: ownship.agent.v1.Deploy.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	128, // 71: ownship.agent.v1.Deploy.env:type_name -> ownship.agent.v1.EnvEntry
+	66,  // 72: ownship.agent.v1.Deploy.health:type_name -> ownship.agent.v1.HealthcheckConfig
+	67,  // 73: ownship.agent.v1.Deploy.cache:type_name -> ownship.agent.v1.CacheConfig
+	65,  // 74: ownship.agent.v1.Deploy.volumes:type_name -> ownship.agent.v1.VolumeMount
+	63,  // 75: ownship.agent.v1.Deploy.registry_auth:type_name -> ownship.agent.v1.RegistryAuth
+	62,  // 76: ownship.agent.v1.Deploy.basic_auth:type_name -> ownship.agent.v1.BasicAuth
+	64,  // 77: ownship.agent.v1.Deploy.links:type_name -> ownship.agent.v1.ProjectLink
+	61,  // 78: ownship.agent.v1.Deploy.restore:type_name -> ownship.agent.v1.RestoreHint
+	60,  // 79: ownship.agent.v1.Deploy.network:type_name -> ownship.agent.v1.NetworkConfig
+	59,  // 80: ownship.agent.v1.Deploy.hooks:type_name -> ownship.agent.v1.DeployHooks
+	57,  // 81: ownship.agent.v1.Deploy.lan:type_name -> ownship.agent.v1.LanTarget
+	58,  // 82: ownship.agent.v1.Deploy.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
+	56,  // 83: ownship.agent.v1.Deploy.compose:type_name -> ownship.agent.v1.ComposeConfig
+	2,   // 84: ownship.agent.v1.Deploy.container_engine:type_name -> ownship.agent.v1.ContainerEngine
+	1,   // 85: ownship.agent.v1.Deploy.guest_kind:type_name -> ownship.agent.v1.GuestKind
+	21,  // 86: ownship.agent.v1.Deploy.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
+	22,  // 87: ownship.agent.v1.Deploy.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
+	130, // 88: ownship.agent.v1.Deploy.endpoint:type_name -> ownship.agent.v1.EndpointSpec
+	36,  // 89: ownship.agent.v1.RestoreHint.s3:type_name -> ownship.agent.v1.S3Target
+	127, // 90: ownship.agent.v1.RouteUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	57,  // 91: ownship.agent.v1.RouteUpdate.lan:type_name -> ownship.agent.v1.LanTarget
+	60,  // 92: ownship.agent.v1.NetworkUpdate.network:type_name -> ownship.agent.v1.NetworkConfig
+	110, // 93: ownship.agent.v1.Event.hello:type_name -> ownship.agent.v1.Hello
+	114, // 94: ownship.agent.v1.Event.lifecycle:type_name -> ownship.agent.v1.Lifecycle
+	115, // 95: ownship.agent.v1.Event.log:type_name -> ownship.agent.v1.LogChunk
+	116, // 96: ownship.agent.v1.Event.deployed:type_name -> ownship.agent.v1.Deployed
+	117, // 97: ownship.agent.v1.Event.error:type_name -> ownship.agent.v1.Failure
+	118, // 98: ownship.agent.v1.Event.state:type_name -> ownship.agent.v1.State
+	120, // 99: ownship.agent.v1.Event.heartbeat:type_name -> ownship.agent.v1.Heartbeat
+	121, // 100: ownship.agent.v1.Event.ack:type_name -> ownship.agent.v1.Ack
+	104, // 101: ownship.agent.v1.Event.runtime_log:type_name -> ownship.agent.v1.RuntimeLogChunk
+	105, // 102: ownship.agent.v1.Event.metrics:type_name -> ownship.agent.v1.Metrics
+	107, // 103: ownship.agent.v1.Event.sleep_state:type_name -> ownship.agent.v1.SleepStateChanged
+	108, // 104: ownship.agent.v1.Event.command_result:type_name -> ownship.agent.v1.CommandResult
+	109, // 105: ownship.agent.v1.Event.terminal_output:type_name -> ownship.agent.v1.TerminalOutput
+	100, // 106: ownship.agent.v1.Event.backup_result:type_name -> ownship.agent.v1.BackupResult
+	101, // 107: ownship.agent.v1.Event.disk_usage:type_name -> ownship.agent.v1.DiskUsageReport
+	103, // 108: ownship.agent.v1.Event.image_update:type_name -> ownship.agent.v1.ImageUpdateStatus
+	94,  // 109: ownship.agent.v1.Event.volume_file_list:type_name -> ownship.agent.v1.VolumeFileList
+	99,  // 110: ownship.agent.v1.Event.volume_file_chunk:type_name -> ownship.agent.v1.VolumeFileChunk
+	89,  // 111: ownship.agent.v1.Event.hardware:type_name -> ownship.agent.v1.HardwareReport
+	98,  // 112: ownship.agent.v1.Event.relay_response:type_name -> ownship.agent.v1.RelayResponse
+	84,  // 113: ownship.agent.v1.Event.db_query_result:type_name -> ownship.agent.v1.DbQueryResult
+	83,  // 114: ownship.agent.v1.Event.convert_result:type_name -> ownship.agent.v1.ConvertResult
+	55,  // 115: ownship.agent.v1.Event.vm_image_fetch_status:type_name -> ownship.agent.v1.VmImageFetchStatus
+	82,  // 116: ownship.agent.v1.Event.app_health:type_name -> ownship.agent.v1.AppHealth
+	49,  // 117: ownship.agent.v1.Event.root_password_result:type_name -> ownship.agent.v1.RootPasswordResult
+	16,  // 118: ownship.agent.v1.Event.terraform_log:type_name -> ownship.agent.v1.TerraformLog
+	18,  // 119: ownship.agent.v1.Event.terraform_result:type_name -> ownship.agent.v1.TerraformResult
+	73,  // 120: ownship.agent.v1.Event.fleet_inventory:type_name -> ownship.agent.v1.FleetInventory
+	76,  // 121: ownship.agent.v1.Event.fleet_updates:type_name -> ownship.agent.v1.FleetUpdates
+	78,  // 122: ownship.agent.v1.Event.zfs_report:type_name -> ownship.agent.v1.ZfsReport
+	80,  // 123: ownship.agent.v1.Event.fleet_run_output:type_name -> ownship.agent.v1.FleetRunOutput
+	81,  // 124: ownship.agent.v1.Event.fleet_run_result:type_name -> ownship.agent.v1.FleetRunResult
+	133, // 125: ownship.agent.v1.Event.endpoint_result:type_name -> ownship.agent.v1.EndpointResult
+	74,  // 126: ownship.agent.v1.FleetInventory.disks:type_name -> ownship.agent.v1.BlockDevice
+	75,  // 127: ownship.agent.v1.FleetInventory.interfaces:type_name -> ownship.agent.v1.NetInterface
+	112, // 128: ownship.agent.v1.FleetInventory.gpus:type_name -> ownship.agent.v1.Gpu
+	77,  // 129: ownship.agent.v1.FleetUpdates.packages:type_name -> ownship.agent.v1.PackageUpdate
+	79,  // 130: ownship.agent.v1.ZfsReport.pools:type_name -> ownship.agent.v1.ZfsPool
+	85,  // 131: ownship.agent.v1.DbQueryResult.results:type_name -> ownship.agent.v1.DbResultSet
+	86,  // 132: ownship.agent.v1.DbResultSet.columns:type_name -> ownship.agent.v1.DbColumn
+	87,  // 133: ownship.agent.v1.DbResultSet.rows:type_name -> ownship.agent.v1.DbRow
+	88,  // 134: ownship.agent.v1.DbRow.cells:type_name -> ownship.agent.v1.DbCell
+	90,  // 135: ownship.agent.v1.HardwareReport.disks:type_name -> ownship.agent.v1.DiskHealth
+	91,  // 136: ownship.agent.v1.HardwareReport.temperatures:type_name -> ownship.agent.v1.Temperature
+	92,  // 137: ownship.agent.v1.HardwareReport.ups:type_name -> ownship.agent.v1.UpsStatus
+	93,  // 138: ownship.agent.v1.VolumeFileList.entries:type_name -> ownship.agent.v1.VolumeFileEntry
+	96,  // 139: ownship.agent.v1.RelayRequest.head:type_name -> ownship.agent.v1.RelayHead
+	97,  // 140: ownship.agent.v1.RelayHead.headers:type_name -> ownship.agent.v1.RelayHeader
+	96,  // 141: ownship.agent.v1.RelayResponse.head:type_name -> ownship.agent.v1.RelayHead
+	102, // 142: ownship.agent.v1.DiskUsageReport.volumes:type_name -> ownship.agent.v1.VolumeUsage
+	4,   // 143: ownship.agent.v1.RuntimeLogChunk.stream:type_name -> ownship.agent.v1.LogStream
+	106, // 144: ownship.agent.v1.Metrics.samples:type_name -> ownship.agent.v1.ProjectMetrics
+	122, // 145: ownship.agent.v1.Hello.agent:type_name -> ownship.agent.v1.AgentInfo
+	113, // 146: ownship.agent.v1.Hello.nodes:type_name -> ownship.agent.v1.NodeInfo
+	112, // 147: ownship.agent.v1.Hello.gpus:type_name -> ownship.agent.v1.Gpu
+	111, // 148: ownship.agent.v1.Hello.engines:type_name -> ownship.agent.v1.EngineInfo
+	54,  // 149: ownship.agent.v1.Hello.vm_images:type_name -> ownship.agent.v1.VmImage
+	2,   // 150: ownship.agent.v1.EngineInfo.kind:type_name -> ownship.agent.v1.ContainerEngine
+	3,   // 151: ownship.agent.v1.Lifecycle.phase:type_name -> ownship.agent.v1.Phase
+	4,   // 152: ownship.agent.v1.LogChunk.stream:type_name -> ownship.agent.v1.LogStream
+	129, // 153: ownship.agent.v1.Deployed.actual:type_name -> ownship.agent.v1.ActualState
+	1,   // 154: ownship.agent.v1.Deployed.guest_kind:type_name -> ownship.agent.v1.GuestKind
+	119, // 155: ownship.agent.v1.State.projects:type_name -> ownship.agent.v1.ProjectState
+	113, // 156: ownship.agent.v1.Heartbeat.nodes:type_name -> ownship.agent.v1.NodeInfo
+	5,   // 157: ownship.agent.v1.BuildConfig.type:type_name -> ownship.agent.v1.BuildType
+	6,   // 158: ownship.agent.v1.EndpointSpec.exposure:type_name -> ownship.agent.v1.EndpointExposure
+	127, // 159: ownship.agent.v1.EndpointSpec.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	57,  // 160: ownship.agent.v1.EndpointSpec.lan:type_name -> ownship.agent.v1.LanTarget
+	58,  // 161: ownship.agent.v1.EndpointSpec.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
+	130, // 162: ownship.agent.v1.EndpointUpdate.spec:type_name -> ownship.agent.v1.EndpointSpec
+	130, // 163: ownship.agent.v1.EndpointRemove.last:type_name -> ownship.agent.v1.EndpointSpec
+	7,   // 164: ownship.agent.v1.AgentService.Pair:input_type -> ownship.agent.v1.PairRequest
+	72,  // 165: ownship.agent.v1.AgentService.Connect:input_type -> ownship.agent.v1.Event
+	8,   // 166: ownship.agent.v1.AgentService.Pair:output_type -> ownship.agent.v1.PairResponse
+	9,   // 167: ownship.agent.v1.AgentService.Connect:output_type -> ownship.agent.v1.Command
+	166, // [166:168] is the sub-list for method output_type
+	164, // [164:166] is the sub-list for method input_type
+	164, // [164:164] is the sub-list for extension type_name
+	164, // [164:164] is the sub-list for extension extendee
+	0,   // [0:164] is the sub-list for field type_name
 }
 
 func init() { file_ownship_agent_v1_agent_proto_init() }
@@ -11956,6 +12466,8 @@ func file_ownship_agent_v1_agent_proto_init() {
 		(*Command_FleetScan)(nil),
 		(*Command_FleetApplyUpdates)(nil),
 		(*Command_ZfsScrub)(nil),
+		(*Command_EndpointUpdate)(nil),
+		(*Command_EndpointRemove)(nil),
 	}
 	file_ownship_agent_v1_agent_proto_msgTypes[65].OneofWrappers = []any{
 		(*Event_Hello)(nil),
@@ -11990,14 +12502,15 @@ func file_ownship_agent_v1_agent_proto_init() {
 		(*Event_ZfsReport)(nil),
 		(*Event_FleetRunOutput)(nil),
 		(*Event_FleetRunResult)(nil),
+		(*Event_EndpointResult)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ownship_agent_v1_agent_proto_rawDesc), len(file_ownship_agent_v1_agent_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   124,
+			NumEnums:      7,
+			NumMessages:   128,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

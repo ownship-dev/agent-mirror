@@ -76,7 +76,24 @@ else
 fi
 ` + engine + `
 curl -fsSL https://nixpacks.com/install.sh | bash
-command -v nixpacks >/dev/null`
+command -v nixpacks >/dev/null
+` + nixpacksBasePull(eng)
+}
+
+// nixpacksBasePull pulls the base image the installed nixpacks builds FROM, read from the plan it
+// writes for a throwaway app, so a clone's first build skips the largest download. Best effort.
+func nixpacksBasePull(eng EngineKind) string {
+	bin := "docker"
+	if normalizeKind(eng) == KindPodman {
+		bin = "podman"
+	}
+	return `d=$(mktemp -d)
+echo '{"name":"warm","version":"0.0.0"}' > "$d/package.json"
+if nixpacks build "$d" --out "$d" >/dev/null 2>&1; then
+  img=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' "$d/.nixpacks/Dockerfile" | head -n 1)
+  [ -n "$img" ] && (` + bin + ` pull -q "$img" >/dev/null 2>&1 || true)
+fi
+rm -rf "$d"`
 }
 
 // readySealScript strips what must differ per clone. A VM's host keys come back through
@@ -189,6 +206,7 @@ func (o *ProxmoxLXC) readyDestroyer(kind GuestKind) func(ctx context.Context, vm
 // sweepReady removes retired templates no clone uses any more, and rebuilds ready templates
 // that are old or whose image file changed.
 func (o *ProxmoxLXC) sweepReady(ctx context.Context) {
+	o.warmReadyLXC(ctx)
 	if o.vms == nil || (len(o.vms.readies()) == 0 && len(o.vms.stale()) == 0) {
 		return
 	}
@@ -292,4 +310,26 @@ func roundDur(d time.Duration) time.Duration {
 		return d.Round(100 * time.Millisecond)
 	}
 	return d.Round(time.Second)
+}
+
+// warmReadyLXC builds the Docker ready template for the template a deploy would auto-pick, so a
+// machine's first deploy clones it instead of installing the engine and Nixpacks itself.
+func (o *ProxmoxLXC) warmReadyLXC(ctx context.Context) {
+	if o.vms == nil {
+		return
+	}
+	for key := range o.vms.readies() {
+		if kind, _, eng, ok := readyKeyParts(key); ok && kind == GuestLXC && normalizeKind(eng) == KindDocker {
+			return
+		}
+	}
+	volids, _ := o.templatesOn(ctx, o.localNodeName(ctx))
+	volid, err := rankFallback(forArch(volids, vmHostArch))
+	if err != nil {
+		return
+	}
+	o.buildReadyInBackground(readyKey(GuestLXC, volid, KindDocker), func(ctx context.Context, logLine LogFunc) error {
+		_, err := o.buildReadyLXC(ctx, volid, KindDocker, logLine)
+		return err
+	})
 }
