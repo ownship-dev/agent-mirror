@@ -117,6 +117,14 @@ func (o *ProxmoxLXC) UninstallCleanup(ctx context.Context) error {
 			_ = o.vms.removeBase(id)
 		}
 	}
+	for key, r := range o.vms.readies() {
+		kind, _, _, _ := readyKeyParts(key)
+		_ = o.readyDestroyer(kind)(ctx, r.Vmid)
+		_ = o.vms.removeReady(key)
+	}
+	for _, s := range o.vms.stale() {
+		_ = o.readyDestroyer(asideKind(s))(ctx, s.Vmid)
+	}
 	dir := o.vmCacheDir()
 	if entries, err := os.ReadDir(dir); err == nil {
 		for _, e := range entries {

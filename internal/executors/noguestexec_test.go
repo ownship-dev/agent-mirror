@@ -13,11 +13,13 @@ var rawGuestExec = regexp.MustCompile(`"(pct|qm|ssh)"|\b(pct|qm)\(`)
 
 // Files that are the guest layer itself; a new entry needs its reason.
 var guestExecFiles = map[string]string{
-	"guest_lxc.go":    "the LXC strategy: pct",
-	"guest_vm.go":     "the VM strategy: qm",
-	"guest_vm_ssh.go": "the VM transport: ssh",
-	"vmimage.go":      "template import from local images: qm importdisk",
-	"vmcapability.go": "only checks that qm/ssh exist on the host, never runs them",
+	"guest_lxc.go":         "the LXC strategy: pct",
+	"guest_vm.go":          "the VM strategy: qm",
+	"guest_vm_ssh.go":      "the VM transport: ssh",
+	"vmimage.go":           "template import from local images: qm importdisk",
+	"vmcapability.go":      "only checks that qm/ssh exist on the host, never runs them",
+	"readytemplate_vm.go":  "ready VM template build: qm clone, guest exec and template",
+	"readytemplate_lxc.go": "ready LXC template build and clone: pct create, clone and template",
 }
 
 func TestNoRawPctOutsideGuest(t *testing.T) {

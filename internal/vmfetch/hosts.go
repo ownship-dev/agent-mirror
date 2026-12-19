@@ -5,7 +5,7 @@ package vmfetch
 import "strings"
 
 // Hosts a catalogue image or its checksum may come from. Must equal VM_IMAGE_HOSTS in
-// @ownship/core (vm-image-hosts.test.ts reads this file).
+// @ownship/core, copied in testdata/core.
 var Hosts = []string{
 	"cloud-images.ubuntu.com",
 	"cloud.debian.org",

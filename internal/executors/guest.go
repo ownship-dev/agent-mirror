@@ -68,7 +68,10 @@ type createReq struct {
 	VMImage       string // VM image id
 	BaseVmid      string // VM template imported from VMImage
 	AuthorizedKey string // the agent's VM SSH public key
-	LogLine       LogFunc
+	// BaseVmid is a ready template: no vendor snippet, and Linked when the storage allows.
+	Ready   bool
+	Linked  bool
+	LogLine LogFunc
 }
 
 // guest is every Proxmox operation that differs between an LXC and a VM. Everything above it

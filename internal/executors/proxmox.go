@@ -70,6 +70,8 @@ type ProxmoxLXC struct {
 	baseLocks *keyedLocks
 	// Serializes fetching, deleting and sweeping one cached image id.
 	imageLocks *keyedLocks
+	// One ready-template build per readyKey at a time.
+	readyLocks *keyedLocks
 
 	// Serializes nextVmid() through pct create/clone across all workloads, so two projects
 	// deploying at once can't claim the same vmid.
@@ -119,7 +121,7 @@ func NewProxmoxLXC(cfg ProxmoxConfig) (*ProxmoxLXC, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load vm state: %w", err)
 	}
-	o := &ProxmoxLXC{cfg: cfg, state: state, vms: vms, createLocks: newKeyedLocks(), baseLocks: newKeyedLocks(), imageLocks: newKeyedLocks()}
+	o := &ProxmoxLXC{cfg: cfg, state: state, vms: vms, createLocks: newKeyedLocks(), baseLocks: newKeyedLocks(), imageLocks: newKeyedLocks(), readyLocks: newKeyedLocks()}
 	o.vm = newVMGuest(o)
 	o.engines = loadEngineState(cfg.EngineStatePath, proxmoxEngines(), o.probeEngine)
 	return o, nil
@@ -263,10 +265,12 @@ func (o *ProxmoxLXC) vmRefusal(ctx context.Context, spec RunSpec) error {
 }
 
 func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Target, error) {
+	timer := newPhaseTimer()
 	ref, err := o.ensureGuest(ctx, spec)
 	if err != nil {
 		return Target{}, err
 	}
+	timer.mark("guest")
 
 	// Re-applied every deploy, since a reused LXC would otherwise keep the old password.
 	o.applyRootPassword(ctx, ref, spec.LxcPassword, spec.LogLine)
@@ -278,9 +282,11 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 
 	// Golden templates usually ship Docker; base-OS builds install it.
 	eng := ref.engine(ctx, o.engines.byKind(kind))
+	o.ensureGuestTools(ctx, ref, spec.LogLine)
 	if err := o.ensureEngine(ctx, eng, ref, spec.LogLine); err != nil {
 		return Target{}, err
 	}
+	timer.mark("engine")
 	// Volumes are guest dirs both engines bind, so a switch only retires the old engine's containers.
 	if rec, ok := o.engines.Recorded(spec.WorkloadID); ok && normalizeKind(rec) != kind {
 		old := ref.engine(ctx, o.engines.byKind(rec))
@@ -301,7 +307,12 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 	}
 
 	if spec.Compose != nil {
-		return o.runComposeInLXC(ctx, eng, ref, spec, hostGPU)
+		target, err := o.runComposeInLXC(ctx, eng, ref, spec, hostGPU)
+		if err == nil {
+			timer.mark("compose")
+			spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, timer.line())
+		}
+		return target, err
 	}
 
 	// An image with no repo (managed DB, rollback) runs as-is.
@@ -309,6 +320,7 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 		if err := o.buildInLXC(ctx, eng, ref, spec.Image, spec.Repo, spec.Build, spec.Cache, spec.LogLine); err != nil {
 			return Target{}, err
 		}
+		timer.mark("build")
 	}
 
 	// 0600 env file inside the LXC keeps secrets off argv.
@@ -406,6 +418,8 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 	}
 	// Detached ctx so pruning outlives the deploy.
 	go o.pruneImages(context.Background(), eng, spec.WorkloadID, 3)
+	timer.mark("start")
+	spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, timer.line())
 	spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, fmt.Sprintf("running in %s at %s:%d", ref.label(), ip, spec.Port))
 	return Target{URL: fmt.Sprintf("http://%s:%d", ip, spec.Port), LxcID: ref.vmid, GuestKind: ref.g.Kind()}, nil
 }
@@ -1163,7 +1177,7 @@ func (o *ProxmoxLXC) ensureGuest(ctx context.Context, spec RunSpec) (guestRef, e
 		return o.createVM(ctx, spec)
 	}
 	return o.createLXC(ctx, spec.WorkloadID, spec.BaseTemplate, spec.TemplateVmid, spec.BaseOS, spec.Resources,
-		spec.TargetNode, spec.Hostname, spec.Network, spec.LogLine)
+		spec.TargetNode, spec.Hostname, spec.Network, spec.Engine, spec.LogLine)
 }
 
 func guestKindNoun(k GuestKind) string {
@@ -1186,9 +1200,12 @@ func (o *ProxmoxLXC) createVM(ctx context.Context, spec RunSpec) (guestRef, erro
 	if err := rhelNeedsSubscription(img, spec); err != nil {
 		return guestRef{}, err
 	}
-	base, err := o.ensureVMBase(ctx, img, spec.LogLine)
-	if err != nil {
-		return guestRef{}, err
+	key := readyKey(GuestVM, img.Info.GetId(), spec.Engine)
+	base, ready := o.readyFor(ctx, key, GuestVM, img.Info.GetSha256())
+	if !ready {
+		if base, err = o.ensureVMBase(ctx, img, spec.LogLine); err != nil {
+			return guestRef{}, err
+		}
 	}
 	authorized, _, err := ensureVMKey(o.vm.paths)
 	if err != nil {
@@ -1198,7 +1215,8 @@ func (o *ProxmoxLXC) createVM(ctx context.Context, spec RunSpec) (guestRef, erro
 		Cores: "1", MemoryMB: strconv.Itoa(vmDefaultMemoryMB),
 		Net:     netSpec{Bridge: o.cfg.Bridge, Network: spec.Network},
 		Storage: o.cfg.Storage, RootfsGB: o.cfg.RootfsGB,
-		VMImage: spec.VmImage, BaseVmid: base, AuthorizedKey: authorized, LogLine: spec.LogLine}
+		VMImage: spec.VmImage, BaseVmid: base, AuthorizedKey: authorized, LogLine: spec.LogLine,
+		Ready: ready, Linked: ready && linkedCloneOK(ctx, o.cfg.Storage)}
 	if v := spec.Resources.GetVcpu(); v > 0 {
 		req.Cores = strconv.FormatUint(uint64(v), 10)
 	}
@@ -1240,11 +1258,18 @@ func (o *ProxmoxLXC) createVM(ctx context.Context, spec RunSpec) (guestRef, erro
 			return fail(err)
 		}
 	}
+	if !ready {
+		eng := spec.Engine
+		o.buildReadyInBackground(key, func(ctx context.Context, logLine LogFunc) error {
+			_, err := o.buildReadyVM(ctx, img, eng, logLine)
+			return err
+		})
+	}
 	return ref, nil
 }
 
 // createLXC creates the project's LXC from templateVmid, else baseTemplate, baseOS or a fallback.
-func (o *ProxmoxLXC) createLXC(ctx context.Context, workloadID, baseTemplate, templateVmid, baseOS string, res *agentv1.Resources, targetNode, requestedHostname string, network *agentv1.NetworkConfig, logLine LogFunc) (guestRef, error) {
+func (o *ProxmoxLXC) createLXC(ctx context.Context, workloadID, baseTemplate, templateVmid, baseOS string, res *agentv1.Resources, targetNode, requestedHostname string, network *agentv1.NetworkConfig, eng EngineKind, logLine LogFunc) (guestRef, error) {
 	// These reach pct argv: reject anything that could pass as a flag.
 	if !validPctArg(templateVmid, reVmid) {
 		return guestRef{}, fmt.Errorf("invalid template VMID %q", templateVmid)
@@ -1327,6 +1352,18 @@ func (o *ProxmoxLXC) createLXC(ctx context.Context, workloadID, baseTemplate, te
 	req.BaseVolid = baseTemplate
 	req.Net = netSpec{Bridge: o.cfg.Bridge, Network: network}
 	req.Storage, req.RootfsGB = o.cfg.Storage, o.cfg.RootfsGB
+	key := readyKey(GuestLXC, baseTemplate, eng)
+	if readyVmid, ok := o.readyFor(ctx, key, GuestLXC, baseTemplate); ok {
+		cloneErr := cloneReadyLXC(ctx, req, readyVmid, linkedCloneOK(ctx, req.Storage))
+		o.vmidMu.Unlock()
+		if cloneErr != nil {
+			return guestRef{}, cloneErr
+		}
+		if err := o.startAndTrack(ctx, ref, workloadID); err != nil {
+			return guestRef{}, err
+		}
+		return ref, nil
+	}
 	createErr := g.Create(ctx, req)
 	o.vmidMu.Unlock() // vmid is claimed once clone/create runs
 	if createErr != nil {
@@ -1335,6 +1372,10 @@ func (o *ProxmoxLXC) createLXC(ctx context.Context, workloadID, baseTemplate, te
 	if err := o.startAndTrack(ctx, ref, workloadID); err != nil {
 		return guestRef{}, err
 	}
+	o.buildReadyInBackground(key, func(ctx context.Context, logLine LogFunc) error {
+		_, err := o.buildReadyLXC(ctx, baseTemplate, eng, logLine)
+		return err
+	})
 	return ref, nil
 }
 
@@ -1576,6 +1617,21 @@ func (g lxcGit) auth(ctx context.Context, repo *agentv1.RepoSource, _ string) ([
 		args = append(args, sshArgs...)
 	}
 	return args, nil, cleanup, nil
+}
+
+// ensureGuestTools installs whatever a guest lacks of curl, git and an SSH client in one
+// package run, so the engine, clone and Nixpacks steps don't each refresh the index.
+func (o *ProxmoxLXC) ensureGuestTools(ctx context.Context, ref guestRef, logLine LogFunc) {
+	const script = `export LC_ALL=C LANG=C DEBIAN_FRONTEND=noninteractive
+if command -v apt-get >/dev/null 2>&1; then apt-get update -y -q && apt-get install -y -q curl git ca-certificates openssh-client
+elif command -v dnf >/dev/null 2>&1; then dnf install -y curl git ca-certificates openssh-clients
+elif command -v yum >/dev/null 2>&1; then yum install -y curl git ca-certificates openssh-clients
+fi`
+	if ref.cmd(ctx, "sh", "-c", "command -v curl && command -v git && command -v ssh").Run() == nil {
+		return
+	}
+	logLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "installing curl, git and ssh in "+ref.label())
+	_ = runStreamingCmd(ref.cmd(ctx, "sh", "-c", script), logLine)
 }
 
 func (o *ProxmoxLXC) ensureGitInLXC(ctx context.Context, ref guestRef) {

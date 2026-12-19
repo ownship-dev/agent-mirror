@@ -234,7 +234,7 @@ func (o *ProxmoxLXC) convertTarget(ctx context.Context, req ConvertRequest, to G
 			VmImageSource: req.VMSource, RhelSubscription: req.Rhel, Resources: req.Resources, Network: req.Network, Hostname: req.Hostname, LogLine: req.LogLine})
 	}
 	return o.createLXC(pctx, req.WorkloadID, req.BaseTemplate, req.TemplateVmid, req.BaseOS, req.Resources,
-		req.TargetNode, req.Hostname, req.Network, req.LogLine)
+		req.TargetNode, req.Hostname, req.Network, 0, req.LogLine)
 }
 
 // convertStageDir sits beside the state files, on the host's disk rather than a tmpfs.

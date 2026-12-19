@@ -8,15 +8,14 @@ import (
 	"testing"
 )
 
-// Cross-checks the Go and TS catalogues; skipped when the TS files aren't present.
-
-const coreSrc = "../../../../packages/core/src/"
+// Cross-checks the Go catalogues against testdata/core, a copy of @ownship/core's sources.
+const coreSrc = "../../testdata/core/"
 
 func tsQuotedIDs(t *testing.T, file, marker, terminator string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(coreSrc + file)
 	if err != nil {
-		t.Skipf("TS source %s not readable (detached checkout?): %v", file, err)
+		t.Fatalf("read %s: %v", file, err)
 	}
 	body := string(raw)
 	start := strings.Index(body, marker)

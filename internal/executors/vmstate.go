@@ -23,6 +23,9 @@ type vmStateData struct {
 	// promotes it, Retired the old one until commit or rollback. Neither is ever listed.
 	Retired map[string]retiredGuest `json:"retired"`
 	Pending map[string]retiredGuest `json:"pending"`
+	// Ready templates by readyKey, and replaced ones kept until no linked clone uses them.
+	Ready map[string]readyTemplate `json:"ready,omitempty"`
+	Stale []retiredGuest           `json:"stale,omitempty"`
 }
 
 type vmWorkload struct {
@@ -63,6 +66,9 @@ func loadVMState(path string) (*vmState, error) {
 	}
 	if s.data.Pending == nil {
 		s.data.Pending = map[string]retiredGuest{}
+	}
+	if s.data.Ready == nil {
+		s.data.Ready = map[string]readyTemplate{}
 	}
 	return s, nil
 }
@@ -200,4 +206,66 @@ func (s *vmState) flush() error {
 		return err
 	}
 	return writeFileAtomic(s.path, data, 0o600)
+}
+
+func (s *vmState) ready(key string) (readyTemplate, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.data.Ready[key]
+	return r, ok
+}
+
+func (s *vmState) readies() map[string]readyTemplate {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]readyTemplate, len(s.data.Ready))
+	for k, r := range s.data.Ready {
+		out[k] = r
+	}
+	return out
+}
+
+func (s *vmState) setReady(key string, r readyTemplate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.Ready[key] = r
+	return s.flush()
+}
+
+func (s *vmState) removeReady(key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.data.Ready, key)
+	return s.flush()
+}
+
+func (s *vmState) stale() []retiredGuest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]retiredGuest(nil), s.data.Stale...)
+}
+
+func (s *vmState) addStale(g retiredGuest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.data.Stale {
+		if x.Vmid == g.Vmid {
+			return nil
+		}
+	}
+	s.data.Stale = append(s.data.Stale, g)
+	return s.flush()
+}
+
+func (s *vmState) removeStale(vmid string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.data.Stale[:0]
+	for _, x := range s.data.Stale {
+		if x.Vmid != vmid {
+			kept = append(kept, x)
+		}
+	}
+	s.data.Stale = kept
+	return s.flush()
 }

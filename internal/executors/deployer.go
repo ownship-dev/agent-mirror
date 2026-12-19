@@ -886,12 +886,35 @@ func (d *Deployer) VMs(ctx context.Context) VMReport {
 
 var errNoVMImages = errors.New("VM images need a Proxmox host")
 
+// FetchVMImage downloads the image, then builds its ready template before reporting done, so
+// the first deploy only clones. A failed build leaves the image usable; deploys fall back.
 func (d *Deployer) FetchVMImage(ctx context.Context, cmd *agentv1.FetchVmImage, status FetchStatus) error {
 	if p, ok := d.orch.(*ProxmoxLXC); ok {
-		if cmd.GetSource() != nil {
-			return p.FetchCatalogImage(ctx, cmd.GetImageId(), cmd.GetSource(), status)
+		var size int64
+		fetched := false
+		held := func(state string, done, total int64, err error) {
+			if state == "done" {
+				fetched, size = true, total
+				return
+			}
+			status(state, done, total, err)
 		}
-		return p.FetchLinkImage(ctx, cmd, status)
+		var err error
+		if cmd.GetSource() != nil {
+			err = p.FetchCatalogImage(ctx, cmd.GetImageId(), cmd.GetSource(), held)
+		} else {
+			err = p.FetchLinkImage(ctx, cmd, held)
+		}
+		if err != nil || !fetched {
+			return err
+		}
+		status("preparing", size, size, nil)
+		perr := p.PrepareReadyVM(ctx, cmd.GetImageId(), func(agentv1.LogStream, string) {})
+		status("done", size, size, nil)
+		if perr != nil {
+			return fmt.Errorf("image fetched, but its ready template was not built: %w", perr)
+		}
+		return nil
 	}
 	status("failed", 0, 0, errNoVMImages)
 	return errNoVMImages

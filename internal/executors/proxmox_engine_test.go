@@ -23,7 +23,7 @@ func newTestProxmox(t *testing.T) *ProxmoxLXC {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := &ProxmoxLXC{state: state, vms: vms, createLocks: newKeyedLocks(), baseLocks: newKeyedLocks(), imageLocks: newKeyedLocks()}
+	o := &ProxmoxLXC{state: state, vms: vms, createLocks: newKeyedLocks(), baseLocks: newKeyedLocks(), imageLocks: newKeyedLocks(), readyLocks: newKeyedLocks()}
 	// Never the host's real image directories or storage config.
 	o.cfg.VMImageDir = filepath.Join(dir, "no-vm-images")
 	o.cfg.VMImageCacheDir = filepath.Join(dir, "vm-image-cache")

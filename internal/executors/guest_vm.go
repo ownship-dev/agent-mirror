@@ -448,8 +448,8 @@ func (g *vmGuest) SetNetwork(ctx context.Context, vmid string, n netSpec) error 
 	return nil
 }
 
-// Create full-clones the template (it survives template cleanup and deletes cleanly). It only
-// claims the vmid; configure sets the rest once the vmid lock is released.
+// Create full-clones the image template (it survives template cleanup); a ready template is
+// linked where the storage allows. It only claims the vmid; configure sets the rest.
 func (g *vmGuest) Create(ctx context.Context, req createReq) error {
 	if !reVmid.MatchString(req.Vmid) || !reVmid.MatchString(req.BaseVmid) {
 		return fmt.Errorf("invalid vmid")
@@ -457,8 +457,17 @@ func (g *vmGuest) Create(ctx context.Context, req createReq) error {
 	if !reHostname.MatchString(req.Hostname) || !validPctArg(req.Storage, reNode) || req.Storage == "" {
 		return fmt.Errorf("invalid hostname or storage")
 	}
-	req.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "cloning VM "+req.Vmid+" from template "+req.BaseVmid+" ("+req.VMImage+")")
-	if out, err := qmOutput(ctx, "clone", req.BaseVmid, req.Vmid, "--name", req.Hostname, "--full", "1", "--storage", req.Storage); err != nil {
+	args := []string{"clone", req.BaseVmid, req.Vmid, "--name", req.Hostname, "--full", "1", "--storage", req.Storage}
+	what := "template"
+	if req.Ready {
+		what = "ready template"
+	}
+	how := "cloning"
+	if req.Linked {
+		args, how = []string{"clone", req.BaseVmid, req.Vmid, "--name", req.Hostname, "--full", "0"}, "linked-cloning"
+	}
+	req.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, how+" VM "+req.Vmid+" from "+what+" "+req.BaseVmid+" ("+req.VMImage+")")
+	if out, err := qmOutput(ctx, args...); err != nil {
 		return qmErr("clone vm", out, err)
 	}
 	return nil
@@ -503,10 +512,13 @@ func (g *vmGuest) configure(ctx context.Context, req createReq) error {
 	if len(nameservers) > 0 {
 		args = append(args, "--nameserver", strings.Join(nameservers, " "))
 	}
-	if ref, err := g.o.ensureVendorSnippet(ctx); err == nil {
-		args = append(args, "--cicustom", "vendor="+ref)
-	} else {
-		req.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "booting without the guest-agent snippet ("+err.Error()+"); the image must enable qemu-guest-agent itself")
+	// A ready template already runs the guest agent, so its clones skip the snippet's apt run.
+	if !req.Ready {
+		if ref, err := g.o.ensureVendorSnippet(ctx); err == nil {
+			args = append(args, "--cicustom", "vendor="+ref)
+		} else {
+			req.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "booting without the guest-agent snippet ("+err.Error()+"); the image must enable qemu-guest-agent itself")
+		}
 	}
 	if out, err := qmOutput(ctx, args...); err != nil {
 		return qmErr("configure vm", out, err)

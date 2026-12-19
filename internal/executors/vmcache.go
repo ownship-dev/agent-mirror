@@ -161,13 +161,18 @@ func scanCachedImages(ctx context.Context, dir string, now time.Time) []vmImageF
 	return out
 }
 
-// SweepVMImages removes expired catalogue copies and says whether any went.
+// SweepVMImages removes expired catalogue copies and says whether any went; it also tends
+// the ready templates.
 func (o *ProxmoxLXC) SweepVMImages() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	removed := false
 	dir := o.vmCacheDir()
-	if _, err := trustedPath(dir, true); err != nil {
-		return false
+	if _, err := trustedPath(dir, true); err == nil {
+		removed = o.sweepExpired(dir, cacheNow())
 	}
-	return o.sweepExpired(dir, cacheNow())
+	o.sweepReady(ctx)
+	return removed
 }
 
 // sweepExpired removes catalogue copies past their expiry that no fetch or import is using.
@@ -561,4 +566,5 @@ func (o *ProxmoxLXC) removeBaseFor(ctx context.Context, id string) {
 		o.destroyBase(ctx, all, b.Vmid, func(agentv1.LogStream, string) {})
 	}
 	_ = o.vms.removeBase(id)
+	o.dropReadyFor(ctx, GuestVM, id)
 }
