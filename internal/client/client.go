@@ -171,6 +171,11 @@ func (c *Client) session(ctx context.Context) error {
 	go c.reportState(ctx, emit)
 	go c.reportHardware(ctx, emit)
 	go c.fleet.Loop(ctx, emit)
+	if ar, ok := c.exec.(interface {
+		RunAccessReports(context.Context, func(*agentv1.Event) error)
+	}); ok {
+		go ar.RunAccessReports(ctx, emit)
+	}
 	go c.sweepVMImages(ctx, emit)
 
 	// Close the socket on cancellation so Receive returns.

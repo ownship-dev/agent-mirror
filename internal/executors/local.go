@@ -275,11 +275,8 @@ func (o *LocalDocker) runOn(ctx context.Context, eng *Engine, spec RunSpec, port
 		}
 		args = append(args, "-v", vol+":"+v.GetMountPath())
 	}
-	// Behind Basic Auth only the sidecar is published. An explicit host port survives restarts;
-	// ":0" would be re-picked each start.
-	if spec.BasicAuth == nil {
-		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%s:%d", hostPort, spec.Port))
-	}
+	// An explicit host port survives restarts; ":0" would be re-picked each start.
+	args = append(args, "-p", fmt.Sprintf("127.0.0.1:%s:%d", hostPort, spec.Port))
 	// -- stops an image ref starting with "-" being parsed as a flag.
 	args = append(args, "--", spec.Image)
 	args = append(args, spec.Args...)
@@ -290,15 +287,7 @@ func (o *LocalDocker) runOn(ctx context.Context, eng *Engine, spec RunSpec, port
 	}
 	containerID := strings.TrimSpace(string(out))
 
-	published, publishedContainerPort := name, spec.Port
-	if spec.BasicAuth != nil {
-		if err := o.runAuthProxy(ctx, eng, name, hostPort, spec); err != nil {
-			return Target{}, err
-		}
-		published, publishedContainerPort = name+authSidecarSuffix, 80
-		spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "basic auth proxy fronting the app")
-	}
-	boundPort, err := publishedPort(ctx, eng, published, publishedContainerPort)
+	boundPort, err := publishedPort(ctx, eng, name, spec.Port)
 	if err != nil {
 		return Target{}, err
 	}
@@ -310,9 +299,6 @@ func (o *LocalDocker) runOn(ctx context.Context, eng *Engine, spec RunSpec, port
 
 // runCompose runs a sanitized compose project. Only the primary is published, as ownship-<id>.
 func (o *LocalDocker) runCompose(ctx context.Context, eng *Engine, spec RunSpec, portHint string) (Target, error) {
-	if spec.BasicAuth != nil {
-		return Target{}, errors.New("basic auth is not available for compose projects")
-	}
 	if err := eng.ComposeCmd(ctx, "version").Run(); err != nil {
 		if eng.Kind == KindDocker {
 			return Target{}, errors.New("docker compose is not installed on this host (install the docker-compose-plugin package)")
@@ -440,23 +426,6 @@ func (o *LocalDocker) removeComposeLeftovers(ctx context.Context, eng *Engine, w
 			_, _ = runEngineCmd(eng.Cmd(ctx, "network", "rm", id))
 		}
 	}
-}
-
-// runAuthProxy starts the Caddy sidecar; its config (bcrypt hash only) goes via env, not argv.
-func (o *LocalDocker) runAuthProxy(ctx context.Context, eng *Engine, name, hostPort string, spec RunSpec) error {
-	caddyfile, err := renderCaddyfile(spec.BasicAuth, fmt.Sprintf("ownship-%s:%d", spec.WorkloadID, spec.Port))
-	if err != nil {
-		return err
-	}
-	cmd := eng.Cmd(ctx, "run", "-d", "--name", name+authSidecarSuffix,
-		"--restart", eng.RestartPolicy(), "--network", linkNetwork, "-p", "127.0.0.1:"+hostPort+":80",
-		"-e", "CADDY_CONFIG",
-		"--entrypoint", "sh", "--", authProxyImage, "-c", caddyEntrypointScript)
-	cmd.Env = append(cmd.Env, "CADDY_CONFIG="+caddyfile)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("auth proxy: %s", strings.TrimSpace(string(out)))
-	}
-	return nil
 }
 
 func volumeName(workloadID, name string) string {

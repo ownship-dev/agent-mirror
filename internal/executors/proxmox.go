@@ -88,7 +88,13 @@ const (
 
 const lxcAppContainer = "app"
 
-// lxcRunPrepScript cleans up before each start: old containers, the bridge, a stale Caddyfile.
+// Basic Auth's Caddy sidecar and its config are gone; redeploys remove what older agents left.
+const (
+	authSidecarSuffix = "-auth"
+	legacyAuthDir     = "/opt/ownship-auth"
+)
+
+// lxcRunPrepScript cleans up before each start: old containers, the bridge, what Basic Auth left.
 func lxcRunPrepScript(e *Engine) string {
 	b := e.Bin
 	return b + " rm -f " + lxcAppContainer + " " + lxcAppContainer + authSidecarSuffix + " 2>/dev/null\n" +
@@ -96,7 +102,7 @@ func lxcRunPrepScript(e *Engine) string {
 		b + " ps -aq --filter label=com.docker.compose.project | xargs -r " + b + " rm -f\n" +
 		b + " network ls -q --filter label=com.docker.compose.project | xargs -r " + b + " network rm 2>/dev/null\n" +
 		b + " network create " + linkNetwork + " 2>/dev/null\n" +
-		"rm -f " + lxcCaddyfilePath + "\n" +
+		"rm -rf " + legacyAuthDir + "\n" +
 		"true"
 }
 
@@ -367,9 +373,7 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 	run := []string{"run", "-d", "--name", lxcAppContainer,
 		"--restart", eng.RestartPolicy(), "--network", linkNetwork, "--env-file", envPath}
 	run = append(run, userArgs...)
-	if spec.BasicAuth == nil {
-		run = append(run, "-p", fmt.Sprintf("%d:%d", spec.Port, spec.Port))
-	}
+	run = append(run, "-p", fmt.Sprintf("%d:%d", spec.Port, spec.Port))
 	// 0777 under non-root enforcement so the container's UID can write.
 	volMode := "0755"
 	if nonRootEnforced {
@@ -392,26 +396,6 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 		return Target{}, fmt.Errorf("%s run in lxc: %s", eng.Name(), strings.TrimSpace(string(out)))
 	}
 
-	// Behind Basic Auth the sidecar owns the port; its Caddyfile (0600) survives reboots.
-	if spec.BasicAuth != nil {
-		caddyfile, err := renderCaddyfile(spec.BasicAuth, fmt.Sprintf("%s:%d", lxcAppContainer, spec.Port))
-		if err != nil {
-			return Target{}, err
-		}
-		_ = ref.cmd(ctx, "mkdir", "-p", "-m", "0700", lxcCaddyfileDir).Run()
-		if err := o.writeEnvFile(ctx, ref, lxcCaddyfilePath, caddyfile); err != nil {
-			return Target{}, fmt.Errorf("write auth proxy config: %w", err)
-		}
-		if out, err := eng.Cmd(ctx, "run", "-d",
-			"--name", lxcAppContainer+authSidecarSuffix, "--restart", eng.RestartPolicy(), "--network", linkNetwork,
-			"-p", fmt.Sprintf("%d:80", spec.Port),
-			"-v", lxcCaddyfilePath+":/etc/caddy/Caddyfile:ro",
-			"--", authProxyImage).CombinedOutput(); err != nil {
-			return Target{}, fmt.Errorf("auth proxy in lxc: %s", strings.TrimSpace(string(out)))
-		}
-		spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "basic auth proxy fronting the app")
-	}
-
 	ip, err := ref.g.IP(ctx, ref.vmid)
 	if err != nil {
 		return Target{}, err
@@ -427,9 +411,6 @@ func (o *ProxmoxLXC) run(ctx context.Context, kind EngineKind, spec RunSpec) (Ta
 // runComposeInLXC runs a sanitized compose project in the LXC, with named volumes on the
 // same dirs single-image apps use so backups keep working.
 func (o *ProxmoxLXC) runComposeInLXC(ctx context.Context, eng *Engine, ref guestRef, spec RunSpec, hostGPU gpuDevices) (Target, error) {
-	if spec.BasicAuth != nil {
-		return Target{}, errors.New("basic auth is not available for compose projects")
-	}
 	if err := o.ensureComposeInLXC(ctx, eng, ref, spec.LogLine); err != nil {
 		return Target{}, err
 	}

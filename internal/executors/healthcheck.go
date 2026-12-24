@@ -20,8 +20,8 @@ func normalizeHealthPath(path string) string {
 	return path
 }
 
-// waitHealthy polls until a 2xx or the timeout; auth lets the check pass Basic Auth.
-func waitHealthy(ctx context.Context, baseURL string, hc *agentv1.HealthcheckConfig, auth *agentv1.BasicAuth, logLine LogFunc) error {
+// waitHealthy polls until a 2xx or the timeout.
+func waitHealthy(ctx context.Context, baseURL string, hc *agentv1.HealthcheckConfig, logLine LogFunc) error {
 	path := normalizeHealthPath(hc.GetPath())
 	timeout := time.Duration(hc.GetTimeoutSeconds()) * time.Second
 	if timeout <= 0 {
@@ -38,9 +38,6 @@ func waitHealthy(ctx context.Context, baseURL string, hc *agentv1.HealthcheckCon
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return err
-		}
-		if auth != nil {
-			req.SetBasicAuth(auth.GetUser(), auth.GetPassword())
 		}
 		resp, err := client.Do(req)
 		if err == nil {

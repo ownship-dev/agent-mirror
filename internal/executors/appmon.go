@@ -45,8 +45,6 @@ type AppMonitor struct {
 type appEntry struct {
 	URL  string `json:"url"`
 	Path string `json:"path"`
-	User string `json:"user,omitempty"`
-	Pass string `json:"pass,omitempty"`
 }
 
 type appState struct {
@@ -97,7 +95,7 @@ func (m *AppMonitor) SetEmit(emit Emit) {
 
 // Register starts watching a workload after a deploy passed its gate. A disabled health check
 // means the owner opted out, so it drops any earlier registration instead.
-func (m *AppMonitor) Register(workload, baseURL string, hc *agentv1.HealthcheckConfig, auth *agentv1.BasicAuth) {
+func (m *AppMonitor) Register(workload, baseURL string, hc *agentv1.HealthcheckConfig) {
 	if m == nil {
 		return
 	}
@@ -110,8 +108,6 @@ func (m *AppMonitor) Register(workload, baseURL string, hc *agentv1.HealthcheckC
 	m.entries[workload] = appEntry{
 		URL:  strings.TrimSuffix(baseURL, "/"),
 		Path: normalizeHealthPath(hc.GetPath()),
-		User: auth.GetUser(),
-		Pass: auth.GetPassword(),
 	}
 	m.state[workload] = &appState{}
 	_ = m.flush()
@@ -245,9 +241,6 @@ func (m *AppMonitor) probe(ctx context.Context, e appEntry) appResult {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.URL+e.Path, nil)
 	if err != nil {
 		return appResult{reason: "invalid health check URL"}
-	}
-	if e.User != "" || e.Pass != "" {
-		req.SetBasicAuth(e.User, e.Pass)
 	}
 	resp, err := m.client.Do(req)
 	if err != nil {

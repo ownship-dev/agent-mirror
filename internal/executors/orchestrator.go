@@ -44,8 +44,6 @@ type RunSpec struct {
 	BaseOS string
 	// Registry credentials for the pull; nil is anonymous.
 	RegistryAuth *agentv1.RegistryAuth
-	// When set, a Basic Auth sidecar owns the published port and the app publishes nothing.
-	BasicAuth *agentv1.BasicAuth
 	// Pull even when the tag exists locally, so a moved tag lands. Never set on rollbacks.
 	PullImage bool
 	// Cosmetic hostname; workloads are tracked by WorkloadID.

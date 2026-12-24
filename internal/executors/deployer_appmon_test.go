@@ -10,7 +10,7 @@ import (
 
 func TestDeployThatFailsBeforeReplacingKeepsMonitoringTheOldApp(t *testing.T) {
 	mon := NewAppMonitor(filepath.Join(t.TempDir(), "appmon.json"))
-	mon.Register("p1", "http://127.0.0.1:9", nil, nil)
+	mon.Register("p1", "http://127.0.0.1:9", nil)
 	d := &Deployer{orch: &LocalDocker{}, appmon: mon}
 	cmd := &agentv1.Deploy{DeploymentId: "d1", ProjectId: "p1", GuestKind: agentv1.GuestKind_GUEST_KIND_VM}
 	if err := d.Deploy(context.Background(), cmd, func(*agentv1.Event) error { return nil }); err == nil {

@@ -36,7 +36,7 @@ func newAppmonHarness(t *testing.T) *appmonHarness {
 		h.events = append(h.events, e.GetAppHealth())
 		return nil
 	})
-	h.m.Register("p1", srv.URL, &agentv1.HealthcheckConfig{Enabled: true, Path: "up"}, nil)
+	h.m.Register("p1", srv.URL, &agentv1.HealthcheckConfig{Enabled: true, Path: "up"})
 	return h
 }
 
@@ -109,7 +109,7 @@ func TestAppMonitorSleepIsNotAnOutage(t *testing.T) {
 
 func TestAppMonitorOptOutAndRemoval(t *testing.T) {
 	h := newAppmonHarness(t)
-	h.m.Register("p1", "http://127.0.0.1:1", &agentv1.HealthcheckConfig{Enabled: false}, nil)
+	h.m.Register("p1", "http://127.0.0.1:1", &agentv1.HealthcheckConfig{Enabled: false})
 	h.tick(0)
 	if len(h.events) != 0 || len(h.m.entries) != 0 {
 		t.Fatalf("a disabled health check is not watched: %+v", h.events)
@@ -132,7 +132,7 @@ func TestAppMonitorUnreachableAppIsRefused(t *testing.T) {
 	m := NewAppMonitor(filepath.Join(t.TempDir(), "appmon.json"))
 	var got []*agentv1.AppHealth
 	m.SetEmit(func(e *agentv1.Event) error { got = append(got, e.GetAppHealth()); return nil })
-	m.Register("p2", "http://127.0.0.1:1", &agentv1.HealthcheckConfig{Enabled: true}, nil)
+	m.Register("p2", "http://127.0.0.1:1", &agentv1.HealthcheckConfig{Enabled: true})
 	now := time.Unix(1_700_000_000, 0)
 	for i := range 3 {
 		m.probeOnce(context.Background(), now.Add(time.Duration(i)*30*time.Second))

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/ownship/agent/internal/cloudflare"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
@@ -41,6 +42,16 @@ type Tailnet interface {
 	Has(key string) bool
 }
 
+// Guards put Access in front of a protected endpoint: each key gets a URL that checks every request.
+type Guards interface {
+	Ensure(key, endpointID string, policy *agentv1.AccessPolicy, upstream string) (string, error)
+	Drop(key string)
+	Has(key string) bool
+}
+
+// TailnetGuardSuffix keys the tailnet's own guard, which skips the waker as the node always does.
+const TailnetGuardSuffix = "#tailnet"
+
 // Log writes one line to the deploy or endpoint log.
 type Log func(stream agentv1.LogStream, msg string)
 
@@ -48,13 +59,17 @@ type Log func(stream agentv1.LogStream, msg string)
 type Phase func(msg string) error
 
 type Manager struct {
-	cf    Cloudflare
-	lan   LAN
-	ts    Tailnet
-	waker Waker
-	bal   Balancer
-	store *Store
+	cf     Cloudflare
+	lan    LAN
+	ts     Tailnet
+	waker  Waker
+	bal    Balancer
+	store  *Store
+	guards Guards
 }
+
+// SetGuards enables Access; without it a protected endpoint is refused rather than exposed open.
+func (m *Manager) SetGuards(g Guards) { m.guards = g }
 
 // New takes nil for a provider this agent cannot serve; asking for it then fails the apply.
 func New(cf Cloudflare, lan LAN, ts Tailnet, waker Waker, bal Balancer, store *Store) *Manager {
@@ -108,6 +123,10 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 			m.bal.Remove(project)
 		}
 	}
+	routeTarget, tsTarget, err := m.guard(key, spec, routeTarget, direct, log)
+	if err != nil {
+		return Result{}, err
+	}
 	if len(hostnames) > 0 && cf.GetApiToken() != "" {
 		if err := phase("configuring Cloudflare routes"); err != nil {
 			return Result{}, err
@@ -124,7 +143,7 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 			res.URL = "https://" + cf.GetHostname()
 		}
 	}
-	privateURL, lanCA, err := m.applyPrivate(ctx, key, spec, direct, routeTarget, log, phase)
+	privateURL, lanCA, err := m.applyPrivate(ctx, key, spec, tsTarget, routeTarget, log, phase)
 	if err != nil {
 		return Result{}, err
 	}
@@ -136,6 +155,38 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 		log(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "could not save the endpoint, a later update needs a redeploy: "+err.Error())
 	}
 	return res, nil
+}
+
+// guard puts Access in front of both targets of a protected endpoint, or takes it away.
+func (m *Manager) guard(key string, spec *agentv1.EndpointSpec, routeTarget, direct string, log Log) (string, string, error) {
+	acc := spec.GetAccess()
+	if !acc.GetProtected() {
+		if m.guards != nil {
+			m.guards.Drop(key)
+			m.guards.Drop(key + TailnetGuardSuffix)
+		}
+		return routeTarget, direct, nil
+	}
+	if m.guards == nil {
+		return "", "", errors.New("this endpoint is protected by Access, which this agent cannot serve; update the agent")
+	}
+	if spec.GetId() == "" {
+		return "", "", errors.New("a protected endpoint needs its id")
+	}
+	front, err := m.guards.Ensure(key, spec.GetId(), acc, routeTarget)
+	if err != nil {
+		return "", "", err
+	}
+	log(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "Access protects this endpoint")
+	tsTarget := direct
+	if spec.GetTailscale().GetHostname() != "" {
+		if tsTarget, err = m.guards.Ensure(key+TailnetGuardSuffix, spec.GetId(), acc, direct); err != nil {
+			return "", "", err
+		}
+	} else {
+		m.guards.Drop(key + TailnetGuardSuffix)
+	}
+	return front, tsTarget, nil
 }
 
 // applyPrivate serves on the LAN or tailnet and removes whichever is no longer wanted.
@@ -191,6 +242,11 @@ func (m *Manager) applyPrivate(ctx context.Context, key string, spec *agentv1.En
 	if err != nil {
 		return "", "", err
 	}
+	// Access's cookies are Secure: over plain HTTP a login would never stick.
+	if spec.GetAccess().GetProtected() && !strings.HasPrefix(tsURL, "https://") {
+		_ = m.ts.Drop(ctx, key)
+		return "", "", errors.New("tailnet HTTPS is off: protected endpoints need it (turn on MagicDNS and HTTPS certificates)")
+	}
 	log(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "tailnet "+tsURL+" -> "+direct)
 	return tsURL, newCA, nil
 }
@@ -210,6 +266,10 @@ func (m *Manager) Remove(ctx context.Context, key string, last *agentv1.Endpoint
 		}
 	}
 	m.waker.Unregister(key)
+	if m.guards != nil {
+		m.guards.Drop(key)
+		m.guards.Drop(key + TailnetGuardSuffix)
+	}
 	if p := last.GetProjectId(); p != "" && m.bal.Has(p) {
 		m.bal.Remove(p)
 	}

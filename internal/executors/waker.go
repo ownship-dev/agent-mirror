@@ -231,7 +231,7 @@ func (w *Waker) wake(entry *wakerEntry) {
 			healthTimeout = 60 * time.Second
 		}
 		healthCtx, healthCancel := context.WithTimeout(context.Background(), healthTimeout)
-		err = waitHealthy(healthCtx, entry.target.String(), entry.health, nil, func(agentv1.LogStream, string) {})
+		err = waitHealthy(healthCtx, entry.target.String(), entry.health, func(agentv1.LogStream, string) {})
 		healthCancel()
 	}
 

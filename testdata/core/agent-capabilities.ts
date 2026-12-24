@@ -28,6 +28,10 @@ export const OPTIONAL_AGENT_CAPABILITIES = [
   'vm_image_prefetch',
   'fleet_v1',
   'endpoints_v1',
+  // Access: the guard in front of protected endpoints, the machine's own shell, and SSH over the live channel.
+  'access_v1',
+  'host_terminal',
+  'ssh_tunnel',
 ] as const;
 
 export type AgentCapability = (typeof AGENT_CAPABILITIES)[number] | (typeof OPTIONAL_AGENT_CAPABILITIES)[number];

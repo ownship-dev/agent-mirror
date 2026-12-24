@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ownship/agent/internal/access"
 	"github.com/ownship/agent/internal/balancer"
 	"github.com/ownship/agent/internal/cloudflare"
 	"github.com/ownship/agent/internal/endpoint"
@@ -23,6 +24,7 @@ import (
 
 // Deployer builds the repo and hands the image to an Orchestrator to run.
 type Deployer struct {
+	accessReports *access.Reporter
 	orch          Orchestrator
 	cf            *cloudflare.Router
 	rtl           *RuntimeLogs
@@ -64,6 +66,9 @@ func NewDeployer(orch Orchestrator, rtl *RuntimeLogs, waker *Waker, lan *lanprox
 	}
 	d.bal = balancer.New(filepath.Join(filepath.Dir(serviceStatePath), "balancers.json"), hostReachableIP(), d.services.get)
 	d.endpoints = newEndpoints(d.cf, lan, ts, waker, d.bal, endpoint.OpenStore(filepath.Join(filepath.Dir(serviceStatePath), "endpoints.json")))
+	d.accessReports = access.NewReporter()
+	d.endpoints.SetGuards(access.OpenGuards(filepath.Join(filepath.Dir(serviceStatePath), "access-guards.json"),
+		os.Getenv("OWNSHIP_ACCESS_BIND"), os.Getenv("OWNSHIP_ACCESS_TRUSTED_PROXY"), d.accessReports))
 	waker.SetOnWake(d.appmon.Resume)
 	if gs, ok := orch.(interface {
 		GuestStopped(ctx context.Context, workloadID string) bool
@@ -239,7 +244,7 @@ func (d *Deployer) Deploy(ctx context.Context, cmd *agentv1.Deploy, emit Emit) e
 
 	d.runPostDeployHook(ctx, cmd, wl, id, logLine, emit)
 	if cmd.GetServiceId() == "" && cmd.GetPreviewId() == "" {
-		d.appmon.Register(wl, target.URL, cmd.GetHealth(), cmd.GetBasicAuth())
+		d.appmon.Register(wl, target.URL, cmd.GetHealth())
 	}
 
 	if err := emitLifecycle(emit, id, agentv1.Phase_PHASE_LIVE, "workload running"); err != nil {
@@ -444,7 +449,6 @@ func (d *Deployer) buildRunSpec(cmd *agentv1.Deploy, wl, image string, env []*ag
 		TemplateVmid: cmd.GetTemplateVmid(),
 		BaseOS:       cmd.GetBaseOs(),
 		RegistryAuth: cmd.GetRegistryAuth(),
-		BasicAuth:    cmd.GetBasicAuth(),
 		// Registry images re-pull so a moved tag lands; local build tags exist only here.
 		PullImage:        !repoBuild && !strings.HasPrefix(image, "ownship/"),
 		Hostname:         cmd.GetRuntime().GetHostname(),
@@ -513,7 +517,7 @@ func (d *Deployer) runHealthGate(ctx context.Context, cmd *agentv1.Deploy, wl, i
 		return err
 	}
 	if err := traced(ctx, "deploy.healthcheck", func(c context.Context) error {
-		return waitHealthy(c, target.URL, hc, cmd.GetBasicAuth(), logLine)
+		return waitHealthy(c, target.URL, hc, logLine)
 	}); err != nil {
 		d.stopWorkload(wl, logLine, "stopped unhealthy workload")
 		return err
@@ -991,4 +995,11 @@ func traced(ctx context.Context, name string, fn func(context.Context) error) er
 	defer end(&err)
 	err = fn(c)
 	return err
+}
+
+// RunAccessReports sends what the Access guards decided, for as long as this connection lasts.
+func (d *Deployer) RunAccessReports(ctx context.Context, emit func(*agentv1.Event) error) {
+	d.accessReports.Run(ctx, func(r *agentv1.AccessReport) {
+		_ = emit(&agentv1.Event{Payload: &agentv1.Event_AccessReport{AccessReport: r}})
+	})
 }

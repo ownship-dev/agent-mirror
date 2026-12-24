@@ -2,6 +2,7 @@ package executors
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"sync"
@@ -21,7 +22,9 @@ type TerminalManager struct {
 }
 
 type ptySession struct {
+	// ptmx is nil for an SSH tunnel, which has no terminal to resize.
 	ptmx   *os.File
+	w      io.WriteCloser
 	cancel context.CancelFunc
 	// Input frames in arrival order; one goroutine applies them so keystrokes never reorder.
 	in   chan *agentv1.TerminalInput
@@ -81,27 +84,13 @@ var interactiveShell = []string{"sh", "-c", shellBootstrap}
 func (m *TerminalManager) open(ctx context.Context, in *agentv1.TerminalInput) {
 	m.close(in.GetSessionId()) // replace any stale session
 
-	// A shell in the project's workload, or a DB console in a managed service's. Credentials
-	// come from the container's own env, never argv or the wire.
-	workload := in.GetProjectId()
-	inner := interactiveShell
-	lxc := in.GetTarget() == agentv1.TerminalTarget_TERMINAL_TARGET_LXC
-	if ex := in.GetExec(); ex != nil && ex.GetServiceId() != "" && len(ex.GetArgv()) > 0 {
-		workload = ex.GetServiceId()
-		inner = ex.GetArgv()
-		lxc = false
-		for _, kv := range ex.GetEnv() {
-			// Prefixed via `env`, never as argv secrets.
-			inner = append([]string{"env", kv.GetKey() + "=" + kv.GetValue()}, inner...)
-		}
-	}
-	execArgs := m.orch.ExecArgs
-	if lxc {
-		execArgs = m.orch.LxcExecArgs
-	}
-	argv, err := execArgs(ctx, workload, inner, true)
+	argv, err := m.argv(ctx, in)
 	if err != nil {
 		m.emitOutput(in.GetSessionId(), []byte("failed to open shell: "+err.Error()+"\r\n"), true)
+		return
+	}
+	if in.GetTunnel() != nil {
+		m.openTunnel(in.GetSessionId(), argv)
 		return
 	}
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -116,6 +105,7 @@ func (m *TerminalManager) open(ctx context.Context, in *agentv1.TerminalInput) {
 
 	s := &ptySession{
 		ptmx:   ptmx,
+		w:      ptmx,
 		cancel: cancel,
 		in:     make(chan *agentv1.TerminalInput, terminalInputBuffer),
 		done:   make(chan struct{}),
@@ -126,6 +116,75 @@ func (m *TerminalManager) open(ctx context.Context, in *agentv1.TerminalInput) {
 
 	go m.drain(in.GetSessionId(), s)
 	go m.pump(in.GetSessionId(), ptmx)
+}
+
+// argv resolves what a session runs: a shell or console in a workload, the machine's own shell,
+// or sshd for a tunnel. Credentials come from the container's own env, never argv or the wire.
+func (m *TerminalManager) argv(ctx context.Context, in *agentv1.TerminalInput) ([]string, error) {
+	target := in.GetTarget()
+	if t := in.GetTunnel(); t != nil {
+		if target == agentv1.TerminalTarget_TERMINAL_TARGET_HOST {
+			u, err := hostShellUser()
+			if err != nil {
+				return nil, err
+			}
+			return sshdArgv(in.GetSessionId(), t, u)
+		}
+		inner, err := sshdArgv(in.GetSessionId(), t, "")
+		if err != nil {
+			return nil, err
+		}
+		return m.orch.LxcExecArgs(ctx, in.GetProjectId(), inner, false)
+	}
+	if target == agentv1.TerminalTarget_TERMINAL_TARGET_HOST {
+		return hostShellArgv()
+	}
+	workload := in.GetProjectId()
+	inner := interactiveShell
+	lxc := target == agentv1.TerminalTarget_TERMINAL_TARGET_LXC
+	if ex := in.GetExec(); ex != nil && ex.GetServiceId() != "" && len(ex.GetArgv()) > 0 {
+		workload = ex.GetServiceId()
+		inner = ex.GetArgv()
+		lxc = false
+		for _, kv := range ex.GetEnv() {
+			// Prefixed via `env`, never as argv secrets.
+			inner = append([]string{"env", kv.GetKey() + "=" + kv.GetValue()}, inner...)
+		}
+	}
+	if lxc {
+		return m.orch.LxcExecArgs(ctx, workload, inner, true)
+	}
+	return m.orch.ExecArgs(ctx, workload, inner, true)
+}
+
+// openTunnel pipes raw SSH bytes between the stream and sshd; there is no PTY.
+func (m *TerminalManager) openTunnel(sessionID string, argv []string) {
+	sessionCtx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(sessionCtx, argv[0], argv[1:]...)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		m.emitOutput(sessionID, nil, true)
+		return
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
+		cancel()
+		m.emitOutput(sessionID, nil, true)
+		return
+	}
+	s := &ptySession{w: stdin, cancel: cancel, in: make(chan *agentv1.TerminalInput, terminalInputBuffer), done: make(chan struct{})}
+	m.mu.Lock()
+	m.sessions[sessionID] = s
+	m.mu.Unlock()
+	go m.drain(sessionID, s)
+	go func() {
+		m.pump(sessionID, stdout)
+		_ = cmd.Wait()
+	}()
 }
 
 // drain applies a session's input frames one at a time, in order.
@@ -139,9 +198,11 @@ func (m *TerminalManager) drain(sessionID string, s *ptySession) {
 				m.close(sessionID)
 				return
 			}
-			resize(s.ptmx, in)
+			if s.ptmx != nil {
+				resize(s.ptmx, in)
+			}
 			if len(in.GetData()) > 0 {
-				_, _ = s.ptmx.Write(in.GetData())
+				_, _ = s.w.Write(in.GetData())
 			}
 		}
 	}
@@ -165,10 +226,10 @@ func resize(ptmx *os.File, in *agentv1.TerminalInput) {
 	_ = pty.Setsize(ptmx, &pty.Winsize{Rows: uint16(in.GetRows()), Cols: uint16(in.GetCols())})
 }
 
-func (m *TerminalManager) pump(sessionID string, ptmx *os.File) {
-	buf := make([]byte, 4096)
+func (m *TerminalManager) pump(sessionID string, r io.Reader) {
+	buf := make([]byte, 32*1024)
 	for {
-		n, err := ptmx.Read(buf)
+		n, err := r.Read(buf)
 		if n > 0 {
 			// emit copies synchronously, so buf can be reused.
 			m.emitOutput(sessionID, buf[:n], false)
@@ -189,7 +250,7 @@ func (m *TerminalManager) close(sessionID string) {
 	if s != nil {
 		close(s.done) // stops drain and unblocks Handle
 		s.cancel()
-		_ = s.ptmx.Close()
+		_ = s.w.Close()
 	}
 }
 
