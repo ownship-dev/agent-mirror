@@ -35,6 +35,8 @@ export const OPTIONAL_AGENT_CAPABILITIES = [
   // Backup: restic jobs on any machine; PBS only where proxmox-backup-client is installed.
   'backup_restic',
   'backup_pbs',
+  // Inference: model runs, the OpenAI-compatible router and GPU memory reports.
+  'inference',
 ] as const;
 
 export type AgentCapability = (typeof AGENT_CAPABILITIES)[number] | (typeof OPTIONAL_AGENT_CAPABILITIES)[number];

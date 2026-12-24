@@ -89,9 +89,12 @@ func (d *Deployer) GPUs(ctx context.Context) []*agentv1.Gpu {
 	}
 	node, _ := os.Hostname()
 	if d.orch.HostBuilds() {
-		return gpuInventory(g, node, NewDockerEngine().HasNvidia(ctx))
+		out := gpuInventory(g, node, NewDockerEngine().HasNvidia(ctx))
+		gpuMemory(ctx, out, "/", runNvidiaSmi)
+		return out
 	}
 	out := gpuInventory(g, node, false)
+	gpuMemory(ctx, out, "/", runNvidiaSmi)
 	version := d.PveVersion(ctx)
 	for _, gpu := range out {
 		switch {
@@ -104,6 +107,17 @@ func (d *Deployer) GPUs(ctx context.Context) []*agentv1.Gpu {
 	}
 	return out
 }
+
+// Service, SetService and DropService let Inference register a model's URL for its endpoint.
+func (d *Deployer) Service(workloadID string) (string, bool) { return d.services.get(workloadID) }
+func (d *Deployer) SetService(workloadID, url string)        { d.services.set(workloadID, url) }
+func (d *Deployer) DropService(workloadID string)            { d.services.remove(workloadID) }
+
+// SetInference lets model endpoints put the Inference router in front of their engine.
+func (d *Deployer) SetInference(i endpoint.Inference) { d.endpoints.SetInference(i) }
+
+// Orchestrator is the machine's orchestrator, for apps that run workloads of their own.
+func (d *Deployer) Orchestrator() Orchestrator { return d.orch }
 
 // PveVersion is "" on a Docker host.
 func (d *Deployer) PveVersion(ctx context.Context) string {

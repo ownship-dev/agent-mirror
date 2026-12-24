@@ -18,10 +18,12 @@ import (
 
 	"github.com/ownship/agent/internal/backup"
 	"github.com/ownship/agent/internal/config"
+	"github.com/ownship/agent/internal/endpoint"
 	"github.com/ownship/agent/internal/executors"
 	"github.com/ownship/agent/internal/fleet"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
 	"github.com/ownship/agent/internal/hardware"
+	"github.com/ownship/agent/internal/inference"
 	"github.com/ownship/agent/internal/router"
 	"github.com/ownship/agent/internal/terraform"
 	"github.com/ownship/agent/internal/uninstall"
@@ -64,6 +66,8 @@ type Client struct {
 	fleet *fleet.Collector
 	// Set when the executor runs backups; PBS is announced only where its client is installed.
 	backupPBS *backup.PBS
+	// Set when the executor can run models.
+	inference *inference.Fronts
 }
 
 func New(cfg config.Config, token string, exec executors.Executor, rtl *executors.RuntimeLogs, term *executors.TerminalManager, waker *executors.Waker, relay *executors.Relay, log *slog.Logger) *Client {
@@ -88,7 +92,27 @@ func New(cfg config.Config, token string, exec executors.Executor, rtl *executor
 		bh.SetBackups(m)
 		c.router.Backup = m
 	}
+	if ih, ok := exec.(inferenceHoster); ok {
+		dir := filepath.Dir(cfg.ServiceStatePath)
+		count := inference.OpenCounter(filepath.Join(dir, "inference-usage.json"))
+		keys := inference.OpenKeySet(filepath.Join(dir, "inference-keys.pb"), count)
+		runner := inference.NewRunner(ih.Orchestrator(), ih, ih.GPUs, dir)
+		// Same bind as Access: it is where a tunnel connector on this host reaches loopback routers.
+		c.inference = inference.OpenFronts(filepath.Join(dir, "inference-fronts.json"), os.Getenv("OWNSHIP_ACCESS_BIND"), runner, keys, count)
+		ih.SetInference(c.inference)
+		c.router.Inference = c.inference
+	}
 	return c
+}
+
+// inferenceHoster is the Deployer: its orchestrator runs models and its endpoints front them.
+type inferenceHoster interface {
+	Orchestrator() executors.Orchestrator
+	Service(workloadID string) (string, bool)
+	SetService(workloadID, url string)
+	DropService(workloadID string)
+	GPUs(ctx context.Context) []*agentv1.Gpu
+	SetInference(i endpoint.Inference)
 }
 
 // backupHoster is the Deployer: it gives Backup its commands and restores Backup's hints.
@@ -194,6 +218,9 @@ func (c *Client) session(ctx context.Context) error {
 	go c.reportState(ctx, emit)
 	go c.reportHardware(ctx, emit)
 	go c.fleet.Loop(ctx, emit)
+	if c.inference != nil {
+		go c.inference.Loop(ctx, emit)
+	}
 	if ar, ok := c.exec.(interface {
 		RunAccessReports(context.Context, func(*agentv1.Event) error)
 	}); ok {

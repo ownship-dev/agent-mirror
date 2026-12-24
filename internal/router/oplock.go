@@ -105,6 +105,10 @@ func workloadKey(cmd *agentv1.Command) string {
 		return p.RestoreBackup.GetWorkloadId()
 	case *agentv1.Command_BackupJob:
 		return backupWorkload(p.BackupJob)
+	case *agentv1.Command_ModelRun:
+		return p.ModelRun.GetWorkloadId()
+	case *agentv1.Command_ModelStop:
+		return p.ModelStop.GetWorkloadId()
 	}
 	return ""
 }

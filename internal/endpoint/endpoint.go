@@ -49,6 +49,12 @@ type Guards interface {
 	Has(key string) bool
 }
 
+// Inference puts the key-checking router in front of a model; Access, when on too, guards the router.
+type Inference interface {
+	Ensure(key, endpointID, direct string) (string, error)
+	Drop(key string)
+}
+
 // TailnetGuardSuffix keys the tailnet's own guard, which skips the waker as the node always does.
 const TailnetGuardSuffix = "#tailnet"
 
@@ -66,7 +72,11 @@ type Manager struct {
 	bal    Balancer
 	store  *Store
 	guards Guards
+	infer  Inference
 }
+
+// SetInference enables model endpoints; without it one is refused rather than exposed without keys.
+func (m *Manager) SetInference(i Inference) { m.infer = i }
 
 // SetGuards enables Access; without it a protected endpoint is refused rather than exposed open.
 func (m *Manager) SetGuards(g Guards) { m.guards = g }
@@ -123,7 +133,11 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 			m.bal.Remove(project)
 		}
 	}
-	routeTarget, tsTarget, err := m.guard(key, spec, routeTarget, direct, log)
+	routeTarget, inner, err := m.front(key, spec, routeTarget, direct, log)
+	if err != nil {
+		return Result{}, err
+	}
+	routeTarget, tsTarget, err := m.guard(key, spec, routeTarget, inner, log)
 	if err != nil {
 		return Result{}, err
 	}
@@ -155,6 +169,29 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 		log(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "could not save the endpoint, a later update needs a redeploy: "+err.Error())
 	}
 	return res, nil
+}
+
+// front puts the Inference router in front of both targets of a model endpoint, or takes it away.
+func (m *Manager) front(key string, spec *agentv1.EndpointSpec, routeTarget, direct string, log Log) (string, string, error) {
+	if !spec.GetInference() {
+		if m.infer != nil {
+			m.infer.Drop(key)
+		}
+		return routeTarget, direct, nil
+	}
+	if m.infer == nil {
+		return "", "", errors.New("this endpoint serves a model through Inference, which this agent cannot serve; update the agent")
+	}
+	if spec.GetId() == "" {
+		return "", "", errors.New("a model endpoint needs its id")
+	}
+	// One router per model: it forwards to the engine directly, so wake and balancing do not apply.
+	u, err := m.infer.Ensure(key, spec.GetId(), direct)
+	if err != nil {
+		return "", "", err
+	}
+	log(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "Inference checks keys on this endpoint")
+	return u, u, nil
 }
 
 // guard puts Access in front of both targets of a protected endpoint, or takes it away.
@@ -266,6 +303,9 @@ func (m *Manager) Remove(ctx context.Context, key string, last *agentv1.Endpoint
 		}
 	}
 	m.waker.Unregister(key)
+	if m.infer != nil {
+		m.infer.Drop(key)
+	}
 	if m.guards != nil {
 		m.guards.Drop(key)
 		m.guards.Drop(key + TailnetGuardSuffix)
