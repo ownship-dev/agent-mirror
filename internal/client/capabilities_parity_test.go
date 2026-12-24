@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ownship/agent/internal/backup"
 	"github.com/ownship/agent/internal/fleet"
 	"github.com/ownship/agent/internal/router"
 )
@@ -24,7 +25,7 @@ func TestAnnouncedCapabilitiesAreAllowlisted(t *testing.T) {
 		}
 	}
 	announced := append(slices.Clone(router.Capabilities),
-		VMImageFetchCapability, VMImagePrefetchCapability, GuestConvertCapability, GuestVMCapability, fleet.Capability)
+		VMImageFetchCapability, VMImagePrefetchCapability, GuestConvertCapability, GuestVMCapability, fleet.Capability, backup.CapabilityPBS)
 	if len(allowed) < 5 {
 		t.Fatalf("allowlist parsed to %v", allowed)
 	}

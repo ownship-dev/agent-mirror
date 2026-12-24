@@ -579,6 +579,10 @@ type Command struct {
 	//	*Command_ZfsScrub
 	//	*Command_EndpointUpdate
 	//	*Command_EndpointRemove
+	//	*Command_BackupJob
+	//	*Command_SnapshotBrowse
+	//	*Command_SnapshotDownload
+	//	*Command_SnapshotDownloadCredit
 	Payload       isCommand_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -959,6 +963,42 @@ func (x *Command) GetEndpointRemove() *EndpointRemove {
 	return nil
 }
 
+func (x *Command) GetBackupJob() *BackupJob {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_BackupJob); ok {
+			return x.BackupJob
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetSnapshotBrowse() *SnapshotBrowse {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_SnapshotBrowse); ok {
+			return x.SnapshotBrowse
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetSnapshotDownload() *SnapshotDownload {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_SnapshotDownload); ok {
+			return x.SnapshotDownload
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetSnapshotDownloadCredit() *SnapshotDownloadCredit {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_SnapshotDownloadCredit); ok {
+			return x.SnapshotDownloadCredit
+		}
+	}
+	return nil
+}
+
 type isCommand_Payload interface {
 	isCommand_Payload()
 }
@@ -1119,6 +1159,25 @@ type Command_EndpointRemove struct {
 	EndpointRemove *EndpointRemove `protobuf:"bytes,48,opt,name=endpoint_remove,json=endpointRemove,proto3,oneof"`
 }
 
+type Command_BackupJob struct {
+	// Backup: only sent to agents announcing "backup_restic" (or "backup_pbs" for a PBS repo).
+	// Jobs are idempotent per job_id, so the durable queue may replay them.
+	BackupJob *BackupJob `protobuf:"bytes,49,opt,name=backup_job,json=backupJob,proto3,oneof"`
+}
+
+type Command_SnapshotBrowse struct {
+	// Live channel only: reading a snapshot is never queued for later.
+	SnapshotBrowse *SnapshotBrowse `protobuf:"bytes,50,opt,name=snapshot_browse,json=snapshotBrowse,proto3,oneof"`
+}
+
+type Command_SnapshotDownload struct {
+	SnapshotDownload *SnapshotDownload `protobuf:"bytes,51,opt,name=snapshot_download,json=snapshotDownload,proto3,oneof"`
+}
+
+type Command_SnapshotDownloadCredit struct {
+	SnapshotDownloadCredit *SnapshotDownloadCredit `protobuf:"bytes,52,opt,name=snapshot_download_credit,json=snapshotDownloadCredit,proto3,oneof"`
+}
+
 func (*Command_Deploy) isCommand_Payload() {}
 
 func (*Command_Destroy) isCommand_Payload() {}
@@ -1190,6 +1249,14 @@ func (*Command_ZfsScrub) isCommand_Payload() {}
 func (*Command_EndpointUpdate) isCommand_Payload() {}
 
 func (*Command_EndpointRemove) isCommand_Payload() {}
+
+func (*Command_BackupJob) isCommand_Payload() {}
+
+func (*Command_SnapshotBrowse) isCommand_Payload() {}
+
+func (*Command_SnapshotDownload) isCommand_Payload() {}
+
+func (*Command_SnapshotDownloadCredit) isCommand_Payload() {}
 
 // Asks for fresh inventory, pending updates and ZFS reports now instead of at the next interval.
 type FleetScan struct {
@@ -5181,6 +5248,9 @@ type RestoreHint struct {
 	// AES-256 key the stream is sealed with (internal/sealstream); empty = an older,
 	// unencrypted backup. Minted per backup by the control plane, stored under the org DEK.
 	EncryptionKey []byte `protobuf:"bytes,4,opt,name=encryption_key,json=encryptionKey,proto3" json:"encryption_key,omitempty"`
+	// Set for a Backup restore point: restore volume_name from this snapshot; s3 and object_key are unset.
+	Repo          *BackupRepo `protobuf:"bytes,5,opt,name=repo,proto3" json:"repo,omitempty"`
+	SnapshotId    string      `protobuf:"bytes,6,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5241,6 +5311,20 @@ func (x *RestoreHint) GetEncryptionKey() []byte {
 		return x.EncryptionKey
 	}
 	return nil
+}
+
+func (x *RestoreHint) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *RestoreHint) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
 }
 
 // Deprecated with Deploy.basic_auth; no agent reads it.
@@ -5904,6 +5988,9 @@ type Event struct {
 	//	*Event_FleetRunResult
 	//	*Event_EndpointResult
 	//	*Event_AccessReport
+	//	*Event_BackupJobResult
+	//	*Event_SnapshotBrowseResult
+	//	*Event_SnapshotChunk
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6259,6 +6346,33 @@ func (x *Event) GetAccessReport() *AccessReport {
 	return nil
 }
 
+func (x *Event) GetBackupJobResult() *BackupJobResult {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_BackupJobResult); ok {
+			return x.BackupJobResult
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSnapshotBrowseResult() *SnapshotBrowseResult {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_SnapshotBrowseResult); ok {
+			return x.SnapshotBrowseResult
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSnapshotChunk() *SnapshotChunk {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_SnapshotChunk); ok {
+			return x.SnapshotChunk
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -6399,6 +6513,18 @@ type Event_AccessReport struct {
 	AccessReport *AccessReport `protobuf:"bytes,44,opt,name=access_report,json=accessReport,proto3,oneof"`
 }
 
+type Event_BackupJobResult struct {
+	BackupJobResult *BackupJobResult `protobuf:"bytes,45,opt,name=backup_job_result,json=backupJobResult,proto3,oneof"`
+}
+
+type Event_SnapshotBrowseResult struct {
+	SnapshotBrowseResult *SnapshotBrowseResult `protobuf:"bytes,46,opt,name=snapshot_browse_result,json=snapshotBrowseResult,proto3,oneof"`
+}
+
+type Event_SnapshotChunk struct {
+	SnapshotChunk *SnapshotChunk `protobuf:"bytes,47,opt,name=snapshot_chunk,json=snapshotChunk,proto3,oneof"`
+}
+
 func (*Event_Hello) isEvent_Payload() {}
 
 func (*Event_Lifecycle) isEvent_Payload() {}
@@ -6466,6 +6592,12 @@ func (*Event_FleetRunResult) isEvent_Payload() {}
 func (*Event_EndpointResult) isEvent_Payload() {}
 
 func (*Event_AccessReport) isEvent_Payload() {}
+
+func (*Event_BackupJobResult) isEvent_Payload() {}
+
+func (*Event_SnapshotBrowseResult) isEvent_Payload() {}
+
+func (*Event_SnapshotChunk) isEvent_Payload() {}
 
 // The agent's own host, at start and every 6 hours. Read-only facts; anything it could not read is empty.
 type FleetInventory struct {
@@ -11650,6 +11782,1788 @@ func (x *EndpointResult) GetRemoved() bool {
 	return false
 }
 
+// A destination. A restic repository unless pbs is set; password is the restic repository
+// password, or the PBS client encryption key. Secrets only ever travel inside the command.
+type BackupRepo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Types that are valid to be assigned to Target:
+	//
+	//	*BackupRepo_S3
+	//	*BackupRepo_LocalPath
+	//	*BackupRepo_Nfs
+	//	*BackupRepo_Smb
+	//	*BackupRepo_Pbs
+	Target        isBackupRepo_Target `protobuf_oneof:"target"`
+	Password      []byte              `protobuf:"bytes,7,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupRepo) Reset() {
+	*x = BackupRepo{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[134]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupRepo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupRepo) ProtoMessage() {}
+
+func (x *BackupRepo) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[134]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupRepo.ProtoReflect.Descriptor instead.
+func (*BackupRepo) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{134}
+}
+
+func (x *BackupRepo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *BackupRepo) GetTarget() isBackupRepo_Target {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *BackupRepo) GetS3() *S3Target {
+	if x != nil {
+		if x, ok := x.Target.(*BackupRepo_S3); ok {
+			return x.S3
+		}
+	}
+	return nil
+}
+
+func (x *BackupRepo) GetLocalPath() string {
+	if x != nil {
+		if x, ok := x.Target.(*BackupRepo_LocalPath); ok {
+			return x.LocalPath
+		}
+	}
+	return ""
+}
+
+func (x *BackupRepo) GetNfs() *NetShare {
+	if x != nil {
+		if x, ok := x.Target.(*BackupRepo_Nfs); ok {
+			return x.Nfs
+		}
+	}
+	return nil
+}
+
+func (x *BackupRepo) GetSmb() *NetShare {
+	if x != nil {
+		if x, ok := x.Target.(*BackupRepo_Smb); ok {
+			return x.Smb
+		}
+	}
+	return nil
+}
+
+func (x *BackupRepo) GetPbs() *PbsTarget {
+	if x != nil {
+		if x, ok := x.Target.(*BackupRepo_Pbs); ok {
+			return x.Pbs
+		}
+	}
+	return nil
+}
+
+func (x *BackupRepo) GetPassword() []byte {
+	if x != nil {
+		return x.Password
+	}
+	return nil
+}
+
+type isBackupRepo_Target interface {
+	isBackupRepo_Target()
+}
+
+type BackupRepo_S3 struct {
+	S3 *S3Target `protobuf:"bytes,2,opt,name=s3,proto3,oneof"`
+}
+
+type BackupRepo_LocalPath struct {
+	LocalPath string `protobuf:"bytes,3,opt,name=local_path,json=localPath,proto3,oneof"`
+}
+
+type BackupRepo_Nfs struct {
+	Nfs *NetShare `protobuf:"bytes,4,opt,name=nfs,proto3,oneof"`
+}
+
+type BackupRepo_Smb struct {
+	Smb *NetShare `protobuf:"bytes,5,opt,name=smb,proto3,oneof"`
+}
+
+type BackupRepo_Pbs struct {
+	Pbs *PbsTarget `protobuf:"bytes,6,opt,name=pbs,proto3,oneof"`
+}
+
+func (*BackupRepo_S3) isBackupRepo_Target() {}
+
+func (*BackupRepo_LocalPath) isBackupRepo_Target() {}
+
+func (*BackupRepo_Nfs) isBackupRepo_Target() {}
+
+func (*BackupRepo_Smb) isBackupRepo_Target() {}
+
+func (*BackupRepo_Pbs) isBackupRepo_Target() {}
+
+// An NFS or SMB share the agent mounts under its own directory for the job's length.
+type NetShare struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	Share         string                 `protobuf:"bytes,2,opt,name=share,proto3" json:"share,omitempty"`
+	Username      string                 `protobuf:"bytes,3,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string                 `protobuf:"bytes,4,opt,name=password,proto3" json:"password,omitempty"`
+	Options       string                 `protobuf:"bytes,5,opt,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NetShare) Reset() {
+	*x = NetShare{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[135]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NetShare) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NetShare) ProtoMessage() {}
+
+func (x *NetShare) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[135]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NetShare.ProtoReflect.Descriptor instead.
+func (*NetShare) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{135}
+}
+
+func (x *NetShare) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *NetShare) GetShare() string {
+	if x != nil {
+		return x.Share
+	}
+	return ""
+}
+
+func (x *NetShare) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *NetShare) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *NetShare) GetOptions() string {
+	if x != nil {
+		return x.Options
+	}
+	return ""
+}
+
+type PbsTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	Port          uint32                 `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	Datastore     string                 `protobuf:"bytes,3,opt,name=datastore,proto3" json:"datastore,omitempty"`
+	Fingerprint   string                 `protobuf:"bytes,4,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	TokenId       string                 `protobuf:"bytes,5,opt,name=token_id,json=tokenId,proto3" json:"token_id,omitempty"`
+	TokenSecret   string                 `protobuf:"bytes,6,opt,name=token_secret,json=tokenSecret,proto3" json:"token_secret,omitempty"`
+	Namespace     string                 `protobuf:"bytes,7,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PbsTarget) Reset() {
+	*x = PbsTarget{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[136]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PbsTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PbsTarget) ProtoMessage() {}
+
+func (x *PbsTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[136]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PbsTarget.ProtoReflect.Descriptor instead.
+func (*PbsTarget) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{136}
+}
+
+func (x *PbsTarget) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *PbsTarget) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *PbsTarget) GetDatastore() string {
+	if x != nil {
+		return x.Datastore
+	}
+	return ""
+}
+
+func (x *PbsTarget) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *PbsTarget) GetTokenId() string {
+	if x != nil {
+		return x.TokenId
+	}
+	return ""
+}
+
+func (x *PbsTarget) GetTokenSecret() string {
+	if x != nil {
+		return x.TokenSecret
+	}
+	return ""
+}
+
+func (x *PbsTarget) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+type BackupSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*BackupSource_Volume
+	//	*BackupSource_Database
+	//	*BackupSource_Guest
+	//	*BackupSource_HostPath
+	Kind          isBackupSource_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupSource) Reset() {
+	*x = BackupSource{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[137]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupSource) ProtoMessage() {}
+
+func (x *BackupSource) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[137]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupSource.ProtoReflect.Descriptor instead.
+func (*BackupSource) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{137}
+}
+
+func (x *BackupSource) GetKind() isBackupSource_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *BackupSource) GetVolume() *VolumeSource {
+	if x != nil {
+		if x, ok := x.Kind.(*BackupSource_Volume); ok {
+			return x.Volume
+		}
+	}
+	return nil
+}
+
+func (x *BackupSource) GetDatabase() *DatabaseSource {
+	if x != nil {
+		if x, ok := x.Kind.(*BackupSource_Database); ok {
+			return x.Database
+		}
+	}
+	return nil
+}
+
+func (x *BackupSource) GetGuest() *GuestSource {
+	if x != nil {
+		if x, ok := x.Kind.(*BackupSource_Guest); ok {
+			return x.Guest
+		}
+	}
+	return nil
+}
+
+func (x *BackupSource) GetHostPath() string {
+	if x != nil {
+		if x, ok := x.Kind.(*BackupSource_HostPath); ok {
+			return x.HostPath
+		}
+	}
+	return ""
+}
+
+type isBackupSource_Kind interface {
+	isBackupSource_Kind()
+}
+
+type BackupSource_Volume struct {
+	Volume *VolumeSource `protobuf:"bytes,1,opt,name=volume,proto3,oneof"`
+}
+
+type BackupSource_Database struct {
+	Database *DatabaseSource `protobuf:"bytes,2,opt,name=database,proto3,oneof"`
+}
+
+type BackupSource_Guest struct {
+	Guest *GuestSource `protobuf:"bytes,3,opt,name=guest,proto3,oneof"`
+}
+
+type BackupSource_HostPath struct {
+	HostPath string `protobuf:"bytes,4,opt,name=host_path,json=hostPath,proto3,oneof"`
+}
+
+func (*BackupSource_Volume) isBackupSource_Kind() {}
+
+func (*BackupSource_Database) isBackupSource_Kind() {}
+
+func (*BackupSource_Guest) isBackupSource_Kind() {}
+
+func (*BackupSource_HostPath) isBackupSource_Kind() {}
+
+type VolumeSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkloadId    string                 `protobuf:"bytes,1,opt,name=workload_id,json=workloadId,proto3" json:"workload_id,omitempty"`
+	VolumeName    string                 `protobuf:"bytes,2,opt,name=volume_name,json=volumeName,proto3" json:"volume_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VolumeSource) Reset() {
+	*x = VolumeSource{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[138]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VolumeSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VolumeSource) ProtoMessage() {}
+
+func (x *VolumeSource) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[138]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VolumeSource.ProtoReflect.Descriptor instead.
+func (*VolumeSource) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{138}
+}
+
+func (x *VolumeSource) GetWorkloadId() string {
+	if x != nil {
+		return x.WorkloadId
+	}
+	return ""
+}
+
+func (x *VolumeSource) GetVolumeName() string {
+	if x != nil {
+		return x.VolumeName
+	}
+	return ""
+}
+
+type DatabaseSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkloadId    string                 `protobuf:"bytes,1,opt,name=workload_id,json=workloadId,proto3" json:"workload_id,omitempty"`
+	Service       *ServiceDump           `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DatabaseSource) Reset() {
+	*x = DatabaseSource{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[139]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseSource) ProtoMessage() {}
+
+func (x *DatabaseSource) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[139]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseSource.ProtoReflect.Descriptor instead.
+func (*DatabaseSource) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{139}
+}
+
+func (x *DatabaseSource) GetWorkloadId() string {
+	if x != nil {
+		return x.WorkloadId
+	}
+	return ""
+}
+
+func (x *DatabaseSource) GetService() *ServiceDump {
+	if x != nil {
+		return x.Service
+	}
+	return nil
+}
+
+// A whole Proxmox guest, managed by Ownship or not; kind is "lxc" or "vm".
+type GuestSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Vmid          uint32                 `protobuf:"varint,1,opt,name=vmid,proto3" json:"vmid,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Node          string                 `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuestSource) Reset() {
+	*x = GuestSource{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[140]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuestSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuestSource) ProtoMessage() {}
+
+func (x *GuestSource) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[140]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuestSource.ProtoReflect.Descriptor instead.
+func (*GuestSource) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{140}
+}
+
+func (x *GuestSource) GetVmid() uint32 {
+	if x != nil {
+		return x.Vmid
+	}
+	return 0
+}
+
+func (x *GuestSource) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *GuestSource) GetNode() string {
+	if x != nil {
+		return x.Node
+	}
+	return ""
+}
+
+type BackupJob struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	JobId string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	// Types that are valid to be assigned to Op:
+	//
+	//	*BackupJob_Init
+	//	*BackupJob_Take
+	//	*BackupJob_Copy
+	//	*BackupJob_Forget
+	//	*BackupJob_Check
+	//	*BackupJob_Restore
+	//	*BackupJob_Verify
+	Op            isBackupJob_Op `protobuf_oneof:"op"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupJob) Reset() {
+	*x = BackupJob{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[141]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupJob) ProtoMessage() {}
+
+func (x *BackupJob) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[141]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupJob.ProtoReflect.Descriptor instead.
+func (*BackupJob) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{141}
+}
+
+func (x *BackupJob) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *BackupJob) GetOp() isBackupJob_Op {
+	if x != nil {
+		return x.Op
+	}
+	return nil
+}
+
+func (x *BackupJob) GetInit() *RepoInit {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Init); ok {
+			return x.Init
+		}
+	}
+	return nil
+}
+
+func (x *BackupJob) GetTake() *BackupTake {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Take); ok {
+			return x.Take
+		}
+	}
+	return nil
+}
+
+func (x *BackupJob) GetCopy() *RepoCopy {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Copy); ok {
+			return x.Copy
+		}
+	}
+	return nil
+}
+
+func (x *BackupJob) GetForget() *RepoForget {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Forget); ok {
+			return x.Forget
+		}
+	}
+	return nil
+}
+
+func (x *BackupJob) GetCheck() *RepoCheck {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Check); ok {
+			return x.Check
+		}
+	}
+	return nil
+}
+
+func (x *BackupJob) GetRestore() *SnapshotRestore {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Restore); ok {
+			return x.Restore
+		}
+	}
+	return nil
+}
+
+func (x *BackupJob) GetVerify() *SnapshotVerify {
+	if x != nil {
+		if x, ok := x.Op.(*BackupJob_Verify); ok {
+			return x.Verify
+		}
+	}
+	return nil
+}
+
+type isBackupJob_Op interface {
+	isBackupJob_Op()
+}
+
+type BackupJob_Init struct {
+	Init *RepoInit `protobuf:"bytes,2,opt,name=init,proto3,oneof"`
+}
+
+type BackupJob_Take struct {
+	Take *BackupTake `protobuf:"bytes,3,opt,name=take,proto3,oneof"`
+}
+
+type BackupJob_Copy struct {
+	Copy *RepoCopy `protobuf:"bytes,4,opt,name=copy,proto3,oneof"`
+}
+
+type BackupJob_Forget struct {
+	Forget *RepoForget `protobuf:"bytes,5,opt,name=forget,proto3,oneof"`
+}
+
+type BackupJob_Check struct {
+	Check *RepoCheck `protobuf:"bytes,6,opt,name=check,proto3,oneof"`
+}
+
+type BackupJob_Restore struct {
+	Restore *SnapshotRestore `protobuf:"bytes,7,opt,name=restore,proto3,oneof"`
+}
+
+type BackupJob_Verify struct {
+	Verify *SnapshotVerify `protobuf:"bytes,8,opt,name=verify,proto3,oneof"`
+}
+
+func (*BackupJob_Init) isBackupJob_Op() {}
+
+func (*BackupJob_Take) isBackupJob_Op() {}
+
+func (*BackupJob_Copy) isBackupJob_Op() {}
+
+func (*BackupJob_Forget) isBackupJob_Op() {}
+
+func (*BackupJob_Check) isBackupJob_Op() {}
+
+func (*BackupJob_Restore) isBackupJob_Op() {}
+
+func (*BackupJob_Verify) isBackupJob_Op() {}
+
+type RepoInit struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repo          *BackupRepo            `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RepoInit) Reset() {
+	*x = RepoInit{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[142]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepoInit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepoInit) ProtoMessage() {}
+
+func (x *RepoInit) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[142]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RepoInit.ProtoReflect.Descriptor instead.
+func (*RepoInit) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{142}
+}
+
+func (x *RepoInit) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+type BackupTake struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repo          *BackupRepo            `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	Source        *BackupSource          `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	Tags          []string               `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
+	Pre           *HookCommand           `protobuf:"bytes,4,opt,name=pre,proto3" json:"pre,omitempty"`
+	Post          *HookCommand           `protobuf:"bytes,5,opt,name=post,proto3" json:"post,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupTake) Reset() {
+	*x = BackupTake{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[143]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupTake) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupTake) ProtoMessage() {}
+
+func (x *BackupTake) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[143]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupTake.ProtoReflect.Descriptor instead.
+func (*BackupTake) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{143}
+}
+
+func (x *BackupTake) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *BackupTake) GetSource() *BackupSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *BackupTake) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *BackupTake) GetPre() *HookCommand {
+	if x != nil {
+		return x.Pre
+	}
+	return nil
+}
+
+func (x *BackupTake) GetPost() *HookCommand {
+	if x != nil {
+		return x.Post
+	}
+	return nil
+}
+
+// Runs in the workload's container; a failing pre hook cancels the take, post always runs.
+type HookCommand struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	WorkloadId     string                 `protobuf:"bytes,1,opt,name=workload_id,json=workloadId,proto3" json:"workload_id,omitempty"`
+	Argv           []string               `protobuf:"bytes,2,rep,name=argv,proto3" json:"argv,omitempty"`
+	TimeoutSeconds uint32                 `protobuf:"varint,3,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HookCommand) Reset() {
+	*x = HookCommand{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[144]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookCommand) ProtoMessage() {}
+
+func (x *HookCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[144]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookCommand.ProtoReflect.Descriptor instead.
+func (*HookCommand) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{144}
+}
+
+func (x *HookCommand) GetWorkloadId() string {
+	if x != nil {
+		return x.WorkloadId
+	}
+	return ""
+}
+
+func (x *HookCommand) GetArgv() []string {
+	if x != nil {
+		return x.Argv
+	}
+	return nil
+}
+
+func (x *HookCommand) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+type RepoCopy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	From          *BackupRepo            `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	To            *BackupRepo            `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	SnapshotId    string                 `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RepoCopy) Reset() {
+	*x = RepoCopy{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[145]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepoCopy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepoCopy) ProtoMessage() {}
+
+func (x *RepoCopy) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[145]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RepoCopy.ProtoReflect.Descriptor instead.
+func (*RepoCopy) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{145}
+}
+
+func (x *RepoCopy) GetFrom() *BackupRepo {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *RepoCopy) GetTo() *BackupRepo {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *RepoCopy) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+type RepoForget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repo          *BackupRepo            `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	KeepArgs      []string               `protobuf:"bytes,2,rep,name=keep_args,json=keepArgs,proto3" json:"keep_args,omitempty"`
+	Tags          []string               `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
+	Prune         bool                   `protobuf:"varint,4,opt,name=prune,proto3" json:"prune,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RepoForget) Reset() {
+	*x = RepoForget{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[146]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepoForget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepoForget) ProtoMessage() {}
+
+func (x *RepoForget) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[146]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RepoForget.ProtoReflect.Descriptor instead.
+func (*RepoForget) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{146}
+}
+
+func (x *RepoForget) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *RepoForget) GetKeepArgs() []string {
+	if x != nil {
+		return x.KeepArgs
+	}
+	return nil
+}
+
+func (x *RepoForget) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *RepoForget) GetPrune() bool {
+	if x != nil {
+		return x.Prune
+	}
+	return false
+}
+
+type RepoCheck struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Repo            *BackupRepo            `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	ReadDataPercent uint32                 `protobuf:"varint,2,opt,name=read_data_percent,json=readDataPercent,proto3" json:"read_data_percent,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RepoCheck) Reset() {
+	*x = RepoCheck{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[147]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepoCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepoCheck) ProtoMessage() {}
+
+func (x *RepoCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[147]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RepoCheck.ProtoReflect.Descriptor instead.
+func (*RepoCheck) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{147}
+}
+
+func (x *RepoCheck) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *RepoCheck) GetReadDataPercent() uint32 {
+	if x != nil {
+		return x.ReadDataPercent
+	}
+	return 0
+}
+
+// target unset restores in place; include narrows to paths inside the snapshot.
+type SnapshotRestore struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repo          *BackupRepo            `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	SnapshotId    string                 `protobuf:"bytes,2,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	Source        *BackupSource          `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Target        *BackupSource          `protobuf:"bytes,4,opt,name=target,proto3" json:"target,omitempty"`
+	Include       []string               `protobuf:"bytes,5,rep,name=include,proto3" json:"include,omitempty"`
+	InPlace       bool                   `protobuf:"varint,6,opt,name=in_place,json=inPlace,proto3" json:"in_place,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotRestore) Reset() {
+	*x = SnapshotRestore{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[148]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotRestore) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotRestore) ProtoMessage() {}
+
+func (x *SnapshotRestore) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[148]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotRestore.ProtoReflect.Descriptor instead.
+func (*SnapshotRestore) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{148}
+}
+
+func (x *SnapshotRestore) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *SnapshotRestore) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *SnapshotRestore) GetSource() *BackupSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *SnapshotRestore) GetTarget() *BackupSource {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *SnapshotRestore) GetInclude() []string {
+	if x != nil {
+		return x.Include
+	}
+	return nil
+}
+
+func (x *SnapshotRestore) GetInPlace() bool {
+	if x != nil {
+		return x.InPlace
+	}
+	return false
+}
+
+type SnapshotVerify struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repo          *BackupRepo            `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	SnapshotId    string                 `protobuf:"bytes,2,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	Source        *BackupSource          `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotVerify) Reset() {
+	*x = SnapshotVerify{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[149]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotVerify) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotVerify) ProtoMessage() {}
+
+func (x *SnapshotVerify) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[149]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotVerify.ProtoReflect.Descriptor instead.
+func (*SnapshotVerify) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{149}
+}
+
+func (x *SnapshotVerify) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *SnapshotVerify) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *SnapshotVerify) GetSource() *BackupSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+type BackupJobResult struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	JobId      string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Ok         bool                   `protobuf:"varint,2,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error      string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	SnapshotId string                 `protobuf:"bytes,4,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	BytesTotal uint64                 `protobuf:"varint,5,opt,name=bytes_total,json=bytesTotal,proto3" json:"bytes_total,omitempty"`
+	BytesAdded uint64                 `protobuf:"varint,6,opt,name=bytes_added,json=bytesAdded,proto3" json:"bytes_added,omitempty"`
+	Files      uint64                 `protobuf:"varint,7,opt,name=files,proto3" json:"files,omitempty"`
+	// What a verify checked, or a check found, for the history page.
+	DetailJson    string `protobuf:"bytes,8,opt,name=detail_json,json=detailJson,proto3" json:"detail_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupJobResult) Reset() {
+	*x = BackupJobResult{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[150]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupJobResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupJobResult) ProtoMessage() {}
+
+func (x *BackupJobResult) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[150]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupJobResult.ProtoReflect.Descriptor instead.
+func (*BackupJobResult) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{150}
+}
+
+func (x *BackupJobResult) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *BackupJobResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *BackupJobResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *BackupJobResult) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *BackupJobResult) GetBytesTotal() uint64 {
+	if x != nil {
+		return x.BytesTotal
+	}
+	return 0
+}
+
+func (x *BackupJobResult) GetBytesAdded() uint64 {
+	if x != nil {
+		return x.BytesAdded
+	}
+	return 0
+}
+
+func (x *BackupJobResult) GetFiles() uint64 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *BackupJobResult) GetDetailJson() string {
+	if x != nil {
+		return x.DetailJson
+	}
+	return ""
+}
+
+type SnapshotBrowse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Repo          *BackupRepo            `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
+	SnapshotId    string                 `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	Limit         uint32                 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	After         string                 `protobuf:"bytes,6,opt,name=after,proto3" json:"after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotBrowse) Reset() {
+	*x = SnapshotBrowse{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[151]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotBrowse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotBrowse) ProtoMessage() {}
+
+func (x *SnapshotBrowse) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[151]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotBrowse.ProtoReflect.Descriptor instead.
+func (*SnapshotBrowse) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{151}
+}
+
+func (x *SnapshotBrowse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SnapshotBrowse) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *SnapshotBrowse) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *SnapshotBrowse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SnapshotBrowse) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *SnapshotBrowse) GetAfter() string {
+	if x != nil {
+		return x.After
+	}
+	return ""
+}
+
+type BrowseEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	Size          uint64                 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	MtimeUnix     int64                  `protobuf:"varint,4,opt,name=mtime_unix,json=mtimeUnix,proto3" json:"mtime_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrowseEntry) Reset() {
+	*x = BrowseEntry{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[152]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowseEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowseEntry) ProtoMessage() {}
+
+func (x *BrowseEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[152]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowseEntry.ProtoReflect.Descriptor instead.
+func (*BrowseEntry) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{152}
+}
+
+func (x *BrowseEntry) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *BrowseEntry) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *BrowseEntry) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *BrowseEntry) GetMtimeUnix() int64 {
+	if x != nil {
+		return x.MtimeUnix
+	}
+	return 0
+}
+
+type SnapshotBrowseResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Entries       []*BrowseEntry         `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	NextAfter     string                 `protobuf:"bytes,3,opt,name=next_after,json=nextAfter,proto3" json:"next_after,omitempty"`
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotBrowseResult) Reset() {
+	*x = SnapshotBrowseResult{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[153]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotBrowseResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotBrowseResult) ProtoMessage() {}
+
+func (x *SnapshotBrowseResult) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[153]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotBrowseResult.ProtoReflect.Descriptor instead.
+func (*SnapshotBrowseResult) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{153}
+}
+
+func (x *SnapshotBrowseResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SnapshotBrowseResult) GetEntries() []*BrowseEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *SnapshotBrowseResult) GetNextAfter() string {
+	if x != nil {
+		return x.NextAfter
+	}
+	return ""
+}
+
+func (x *SnapshotBrowseResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// A file, or a directory as tar, streamed in chunks; the agent waits for credit like the relay.
+type SnapshotDownload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Repo          *BackupRepo            `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
+	SnapshotId    string                 `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotDownload) Reset() {
+	*x = SnapshotDownload{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[154]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotDownload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotDownload) ProtoMessage() {}
+
+func (x *SnapshotDownload) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[154]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotDownload.ProtoReflect.Descriptor instead.
+func (*SnapshotDownload) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{154}
+}
+
+func (x *SnapshotDownload) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SnapshotDownload) GetRepo() *BackupRepo {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *SnapshotDownload) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *SnapshotDownload) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+type SnapshotDownloadCredit struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Chunks        uint32                 `protobuf:"varint,2,opt,name=chunks,proto3" json:"chunks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotDownloadCredit) Reset() {
+	*x = SnapshotDownloadCredit{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[155]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotDownloadCredit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotDownloadCredit) ProtoMessage() {}
+
+func (x *SnapshotDownloadCredit) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[155]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotDownloadCredit.ProtoReflect.Descriptor instead.
+func (*SnapshotDownloadCredit) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{155}
+}
+
+func (x *SnapshotDownloadCredit) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SnapshotDownloadCredit) GetChunks() uint32 {
+	if x != nil {
+		return x.Chunks
+	}
+	return 0
+}
+
+type SnapshotChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Eof           bool                   `protobuf:"varint,3,opt,name=eof,proto3" json:"eof,omitempty"`
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotChunk) Reset() {
+	*x = SnapshotChunk{}
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[156]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotChunk) ProtoMessage() {}
+
+func (x *SnapshotChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_ownship_agent_v1_agent_proto_msgTypes[156]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotChunk.ProtoReflect.Descriptor instead.
+func (*SnapshotChunk) Descriptor() ([]byte, []int) {
+	return file_ownship_agent_v1_agent_proto_rawDescGZIP(), []int{156}
+}
+
+func (x *SnapshotChunk) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SnapshotChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *SnapshotChunk) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+func (x *SnapshotChunk) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_ownship_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_ownship_agent_v1_agent_proto_rawDesc = "" +
@@ -11661,7 +13575,7 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\fPairResponse\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token\"\xed\x13\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\"\xb1\x16\n" +
 	"\aCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rtrace_context\x18\x02 \x01(\tR\ftraceContext\x122\n" +
@@ -11704,7 +13618,12 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x13fleet_apply_updates\x18- \x01(\v2#.ownship.agent.v1.FleetApplyUpdatesH\x00R\x11fleetApplyUpdates\x129\n" +
 	"\tzfs_scrub\x18. \x01(\v2\x1a.ownship.agent.v1.ZfsScrubH\x00R\bzfsScrub\x12K\n" +
 	"\x0fendpoint_update\x18/ \x01(\v2 .ownship.agent.v1.EndpointUpdateH\x00R\x0eendpointUpdate\x12K\n" +
-	"\x0fendpoint_remove\x180 \x01(\v2 .ownship.agent.v1.EndpointRemoveH\x00R\x0eendpointRemoveB\t\n" +
+	"\x0fendpoint_remove\x180 \x01(\v2 .ownship.agent.v1.EndpointRemoveH\x00R\x0eendpointRemove\x12<\n" +
+	"\n" +
+	"backup_job\x181 \x01(\v2\x1b.ownship.agent.v1.BackupJobH\x00R\tbackupJob\x12K\n" +
+	"\x0fsnapshot_browse\x182 \x01(\v2 .ownship.agent.v1.SnapshotBrowseH\x00R\x0esnapshotBrowse\x12Q\n" +
+	"\x11snapshot_download\x183 \x01(\v2\".ownship.agent.v1.SnapshotDownloadH\x00R\x10snapshotDownload\x12d\n" +
+	"\x18snapshot_download_credit\x184 \x01(\v2(.ownship.agent.v1.SnapshotDownloadCreditH\x00R\x16snapshotDownloadCreditB\t\n" +
 	"\apayloadJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0f\"\v\n" +
 	"\tFleetScan\"g\n" +
 	"\x11FleetApplyUpdates\x12\x15\n" +
@@ -12069,14 +13988,17 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\aip_cidr\x18\x02 \x01(\tR\x06ipCidr\x12\x18\n" +
 	"\agateway\x18\x03 \x01(\tR\agateway\x12 \n" +
 	"\vnameservers\x18\x04 \x03(\tR\vnameservers\x12\x16\n" +
-	"\x06bridge\x18\x05 \x01(\tR\x06bridge\"\xa0\x01\n" +
+	"\x06bridge\x18\x05 \x01(\tR\x06bridge\"\xf3\x01\n" +
 	"\vRestoreHint\x12\x1f\n" +
 	"\vvolume_name\x18\x01 \x01(\tR\n" +
 	"volumeName\x12*\n" +
 	"\x02s3\x18\x02 \x01(\v2\x1a.ownship.agent.v1.S3TargetR\x02s3\x12\x1d\n" +
 	"\n" +
 	"object_key\x18\x03 \x01(\tR\tobjectKey\x12%\n" +
-	"\x0eencryption_key\x18\x04 \x01(\fR\rencryptionKey\"?\n" +
+	"\x0eencryption_key\x18\x04 \x01(\fR\rencryptionKey\x120\n" +
+	"\x04repo\x18\x05 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12\x1f\n" +
+	"\vsnapshot_id\x18\x06 \x01(\tR\n" +
+	"snapshotId\"?\n" +
 	"\tBasicAuth\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword:\x02\x18\x01\"Z\n" +
@@ -12125,7 +14047,7 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\vAgentUpdate\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12!\n" +
 	"\fdownload_url\x18\x02 \x01(\tR\vdownloadUrl\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"\xdc\x12\n" +
+	"\tsignature\x18\x03 \x01(\tR\tsignature\"\xd7\x14\n" +
 	"\x05Event\x12#\n" +
 	"\rtrace_context\x18\x01 \x01(\tR\ftraceContext\x12/\n" +
 	"\x05hello\x18\n" +
@@ -12167,7 +14089,10 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x10fleet_run_output\x18) \x01(\v2 .ownship.agent.v1.FleetRunOutputH\x00R\x0efleetRunOutput\x12L\n" +
 	"\x10fleet_run_result\x18* \x01(\v2 .ownship.agent.v1.FleetRunResultH\x00R\x0efleetRunResult\x12K\n" +
 	"\x0fendpoint_result\x18+ \x01(\v2 .ownship.agent.v1.EndpointResultH\x00R\x0eendpointResult\x12E\n" +
-	"\raccess_report\x18, \x01(\v2\x1e.ownship.agent.v1.AccessReportH\x00R\faccessReportB\t\n" +
+	"\raccess_report\x18, \x01(\v2\x1e.ownship.agent.v1.AccessReportH\x00R\faccessReport\x12O\n" +
+	"\x11backup_job_result\x18- \x01(\v2!.ownship.agent.v1.BackupJobResultH\x00R\x0fbackupJobResult\x12^\n" +
+	"\x16snapshot_browse_result\x18. \x01(\v2&.ownship.agent.v1.SnapshotBrowseResultH\x00R\x14snapshotBrowseResult\x12H\n" +
+	"\x0esnapshot_chunk\x18/ \x01(\v2\x1f.ownship.agent.v1.SnapshotChunkH\x00R\rsnapshotChunkB\t\n" +
 	"\apayloadJ\x04\b\x11\x10\x12\"\xc5\x04\n" +
 	"\x0eFleetInventory\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12\x13\n" +
@@ -12641,7 +14566,154 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x03url\x18\x05 \x01(\tR\x03url\x12\x1c\n" +
 	"\n" +
 	"lan_ca_pem\x18\x06 \x01(\tR\blanCaPem\x12\x18\n" +
-	"\aremoved\x18\a \x01(\bR\aremoved*}\n" +
+	"\aremoved\x18\a \x01(\bR\aremoved\"\xa2\x02\n" +
+	"\n" +
+	"BackupRepo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12,\n" +
+	"\x02s3\x18\x02 \x01(\v2\x1a.ownship.agent.v1.S3TargetH\x00R\x02s3\x12\x1f\n" +
+	"\n" +
+	"local_path\x18\x03 \x01(\tH\x00R\tlocalPath\x12.\n" +
+	"\x03nfs\x18\x04 \x01(\v2\x1a.ownship.agent.v1.NetShareH\x00R\x03nfs\x12.\n" +
+	"\x03smb\x18\x05 \x01(\v2\x1a.ownship.agent.v1.NetShareH\x00R\x03smb\x12/\n" +
+	"\x03pbs\x18\x06 \x01(\v2\x1b.ownship.agent.v1.PbsTargetH\x00R\x03pbs\x12\x1a\n" +
+	"\bpassword\x18\a \x01(\fR\bpasswordB\b\n" +
+	"\x06target\"\x8a\x01\n" +
+	"\bNetShare\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x14\n" +
+	"\x05share\x18\x02 \x01(\tR\x05share\x12\x1a\n" +
+	"\busername\x18\x03 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x04 \x01(\tR\bpassword\x12\x18\n" +
+	"\aoptions\x18\x05 \x01(\tR\aoptions\"\xd3\x01\n" +
+	"\tPbsTarget\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1c\n" +
+	"\tdatastore\x18\x03 \x01(\tR\tdatastore\x12 \n" +
+	"\vfingerprint\x18\x04 \x01(\tR\vfingerprint\x12\x19\n" +
+	"\btoken_id\x18\x05 \x01(\tR\atokenId\x12!\n" +
+	"\ftoken_secret\x18\x06 \x01(\tR\vtokenSecret\x12\x1c\n" +
+	"\tnamespace\x18\a \x01(\tR\tnamespace\"\xe6\x01\n" +
+	"\fBackupSource\x128\n" +
+	"\x06volume\x18\x01 \x01(\v2\x1e.ownship.agent.v1.VolumeSourceH\x00R\x06volume\x12>\n" +
+	"\bdatabase\x18\x02 \x01(\v2 .ownship.agent.v1.DatabaseSourceH\x00R\bdatabase\x125\n" +
+	"\x05guest\x18\x03 \x01(\v2\x1d.ownship.agent.v1.GuestSourceH\x00R\x05guest\x12\x1d\n" +
+	"\thost_path\x18\x04 \x01(\tH\x00R\bhostPathB\x06\n" +
+	"\x04kind\"P\n" +
+	"\fVolumeSource\x12\x1f\n" +
+	"\vworkload_id\x18\x01 \x01(\tR\n" +
+	"workloadId\x12\x1f\n" +
+	"\vvolume_name\x18\x02 \x01(\tR\n" +
+	"volumeName\"j\n" +
+	"\x0eDatabaseSource\x12\x1f\n" +
+	"\vworkload_id\x18\x01 \x01(\tR\n" +
+	"workloadId\x127\n" +
+	"\aservice\x18\x02 \x01(\v2\x1d.ownship.agent.v1.ServiceDumpR\aservice\"I\n" +
+	"\vGuestSource\x12\x12\n" +
+	"\x04vmid\x18\x01 \x01(\rR\x04vmid\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04node\x18\x03 \x01(\tR\x04node\"\xa8\x03\n" +
+	"\tBackupJob\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x120\n" +
+	"\x04init\x18\x02 \x01(\v2\x1a.ownship.agent.v1.RepoInitH\x00R\x04init\x122\n" +
+	"\x04take\x18\x03 \x01(\v2\x1c.ownship.agent.v1.BackupTakeH\x00R\x04take\x120\n" +
+	"\x04copy\x18\x04 \x01(\v2\x1a.ownship.agent.v1.RepoCopyH\x00R\x04copy\x126\n" +
+	"\x06forget\x18\x05 \x01(\v2\x1c.ownship.agent.v1.RepoForgetH\x00R\x06forget\x123\n" +
+	"\x05check\x18\x06 \x01(\v2\x1b.ownship.agent.v1.RepoCheckH\x00R\x05check\x12=\n" +
+	"\arestore\x18\a \x01(\v2!.ownship.agent.v1.SnapshotRestoreH\x00R\arestore\x12:\n" +
+	"\x06verify\x18\b \x01(\v2 .ownship.agent.v1.SnapshotVerifyH\x00R\x06verifyB\x04\n" +
+	"\x02op\"<\n" +
+	"\bRepoInit\x120\n" +
+	"\x04repo\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\"\xee\x01\n" +
+	"\n" +
+	"BackupTake\x120\n" +
+	"\x04repo\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x126\n" +
+	"\x06source\x18\x02 \x01(\v2\x1e.ownship.agent.v1.BackupSourceR\x06source\x12\x12\n" +
+	"\x04tags\x18\x03 \x03(\tR\x04tags\x12/\n" +
+	"\x03pre\x18\x04 \x01(\v2\x1d.ownship.agent.v1.HookCommandR\x03pre\x121\n" +
+	"\x04post\x18\x05 \x01(\v2\x1d.ownship.agent.v1.HookCommandR\x04post\"k\n" +
+	"\vHookCommand\x12\x1f\n" +
+	"\vworkload_id\x18\x01 \x01(\tR\n" +
+	"workloadId\x12\x12\n" +
+	"\x04argv\x18\x02 \x03(\tR\x04argv\x12'\n" +
+	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\"\x8b\x01\n" +
+	"\bRepoCopy\x120\n" +
+	"\x04from\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04from\x12,\n" +
+	"\x02to\x18\x02 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x02to\x12\x1f\n" +
+	"\vsnapshot_id\x18\x03 \x01(\tR\n" +
+	"snapshotId\"\x85\x01\n" +
+	"\n" +
+	"RepoForget\x120\n" +
+	"\x04repo\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12\x1b\n" +
+	"\tkeep_args\x18\x02 \x03(\tR\bkeepArgs\x12\x12\n" +
+	"\x04tags\x18\x03 \x03(\tR\x04tags\x12\x14\n" +
+	"\x05prune\x18\x04 \x01(\bR\x05prune\"i\n" +
+	"\tRepoCheck\x120\n" +
+	"\x04repo\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12*\n" +
+	"\x11read_data_percent\x18\x02 \x01(\rR\x0freadDataPercent\"\x89\x02\n" +
+	"\x0fSnapshotRestore\x120\n" +
+	"\x04repo\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12\x1f\n" +
+	"\vsnapshot_id\x18\x02 \x01(\tR\n" +
+	"snapshotId\x126\n" +
+	"\x06source\x18\x03 \x01(\v2\x1e.ownship.agent.v1.BackupSourceR\x06source\x126\n" +
+	"\x06target\x18\x04 \x01(\v2\x1e.ownship.agent.v1.BackupSourceR\x06target\x12\x18\n" +
+	"\ainclude\x18\x05 \x03(\tR\ainclude\x12\x19\n" +
+	"\bin_place\x18\x06 \x01(\bR\ainPlace\"\x9b\x01\n" +
+	"\x0eSnapshotVerify\x120\n" +
+	"\x04repo\x18\x01 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12\x1f\n" +
+	"\vsnapshot_id\x18\x02 \x01(\tR\n" +
+	"snapshotId\x126\n" +
+	"\x06source\x18\x03 \x01(\v2\x1e.ownship.agent.v1.BackupSourceR\x06source\"\xe8\x01\n" +
+	"\x0fBackupJobResult\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x0e\n" +
+	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1f\n" +
+	"\vsnapshot_id\x18\x04 \x01(\tR\n" +
+	"snapshotId\x12\x1f\n" +
+	"\vbytes_total\x18\x05 \x01(\x04R\n" +
+	"bytesTotal\x12\x1f\n" +
+	"\vbytes_added\x18\x06 \x01(\x04R\n" +
+	"bytesAdded\x12\x14\n" +
+	"\x05files\x18\a \x01(\x04R\x05files\x12\x1f\n" +
+	"\vdetail_json\x18\b \x01(\tR\n" +
+	"detailJson\"\xc2\x01\n" +
+	"\x0eSnapshotBrowse\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x120\n" +
+	"\x04repo\x18\x02 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12\x1f\n" +
+	"\vsnapshot_id\x18\x03 \x01(\tR\n" +
+	"snapshotId\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\rR\x05limit\x12\x14\n" +
+	"\x05after\x18\x06 \x01(\tR\x05after\"h\n" +
+	"\vBrowseEntry\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\x12\x1d\n" +
+	"\n" +
+	"mtime_unix\x18\x04 \x01(\x03R\tmtimeUnix\"\xa3\x01\n" +
+	"\x14SnapshotBrowseResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x127\n" +
+	"\aentries\x18\x02 \x03(\v2\x1d.ownship.agent.v1.BrowseEntryR\aentries\x12\x1d\n" +
+	"\n" +
+	"next_after\x18\x03 \x01(\tR\tnextAfter\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\x98\x01\n" +
+	"\x10SnapshotDownload\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x120\n" +
+	"\x04repo\x18\x02 \x01(\v2\x1c.ownship.agent.v1.BackupRepoR\x04repo\x12\x1f\n" +
+	"\vsnapshot_id\x18\x03 \x01(\tR\n" +
+	"snapshotId\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\"O\n" +
+	"\x16SnapshotDownloadCredit\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
+	"\x06chunks\x18\x02 \x01(\rR\x06chunks\"j\n" +
+	"\rSnapshotChunk\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x10\n" +
+	"\x03eof\x18\x03 \x01(\bR\x03eof\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error*}\n" +
 	"\x0eTerminalTarget\x12\x1f\n" +
 	"\x1bTERMINAL_TARGET_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TERMINAL_TARGET_APP\x10\x01\x12\x17\n" +
@@ -12692,9 +14764,9 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\x19ENDPOINT_EXPOSURE_TAILNET\x10\x042\x98\x01\n" +
 	"\fAgentService\x12E\n" +
 	"\x04Pair\x12\x1d.ownship.agent.v1.PairRequest\x1a\x1e.ownship.agent.v1.PairResponse\x12A\n" +
-	"\aConnect\x12\x17.ownship.agent.v1.Event\x1a\x19.ownship.agent.v1.Command(\x010\x01B\xc4\x01\n" +
+	"\aConnect\x12\x17.ownship.agent.v1.Event\x1a\x19.ownship.agent.v1.Command(\x010\x01B\xc6\x01\n" +
 	"\x14com.ownship.agent.v1B\n" +
-	"AgentProtoP\x01Z>github.com/ownship/agent/internal/gen/ownship/agent/v1;agentv1\xa2\x02\x03OAX\xaa\x02\x10Ownship.Agent.V1\xca\x02\x10Ownship\\Agent\\V1\xe2\x02\x1cOwnship\\Agent\\V1\\GPBMetadata\xea\x02\x12Ownship::Agent::V1b\x06proto3"
+	"AgentProtoP\x01Z@github.com/ownship-dev/contracts/gen/go/ownship/agent/v1;agentv1\xa2\x02\x03OAX\xaa\x02\x10Ownship.Agent.V1\xca\x02\x10Ownship\\Agent\\V1\xe2\x02\x1cOwnship\\Agent\\V1\\GPBMetadata\xea\x02\x12Ownship::Agent::V1b\x06proto3"
 
 var (
 	file_ownship_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -12709,151 +14781,174 @@ func file_ownship_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_ownship_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_ownship_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 136)
+var file_ownship_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 159)
 var file_ownship_agent_v1_agent_proto_goTypes = []any{
-	(TerminalTarget)(0),        // 0: ownship.agent.v1.TerminalTarget
-	(GuestKind)(0),             // 1: ownship.agent.v1.GuestKind
-	(ContainerEngine)(0),       // 2: ownship.agent.v1.ContainerEngine
-	(Phase)(0),                 // 3: ownship.agent.v1.Phase
-	(LogStream)(0),             // 4: ownship.agent.v1.LogStream
-	(BuildType)(0),             // 5: ownship.agent.v1.BuildType
-	(EndpointExposure)(0),      // 6: ownship.agent.v1.EndpointExposure
-	(*PairRequest)(nil),        // 7: ownship.agent.v1.PairRequest
-	(*PairResponse)(nil),       // 8: ownship.agent.v1.PairResponse
-	(*Command)(nil),            // 9: ownship.agent.v1.Command
-	(*FleetScan)(nil),          // 10: ownship.agent.v1.FleetScan
-	(*FleetApplyUpdates)(nil),  // 11: ownship.agent.v1.FleetApplyUpdates
-	(*ZfsScrub)(nil),           // 12: ownship.agent.v1.ZfsScrub
-	(*CancelDeploy)(nil),       // 13: ownship.agent.v1.CancelDeploy
-	(*TerraformRun)(nil),       // 14: ownship.agent.v1.TerraformRun
-	(*TerraformBackend)(nil),   // 15: ownship.agent.v1.TerraformBackend
-	(*TerraformLog)(nil),       // 16: ownship.agent.v1.TerraformLog
-	(*TerraformChange)(nil),    // 17: ownship.agent.v1.TerraformChange
-	(*TerraformResult)(nil),    // 18: ownship.agent.v1.TerraformResult
-	(*BalancerUpdate)(nil),     // 19: ownship.agent.v1.BalancerUpdate
-	(*BalancerPeer)(nil),       // 20: ownship.agent.v1.BalancerPeer
-	(*VmImageSource)(nil),      // 21: ownship.agent.v1.VmImageSource
-	(*RhelSubscription)(nil),   // 22: ownship.agent.v1.RhelSubscription
-	(*FetchVmImage)(nil),       // 23: ownship.agent.v1.FetchVmImage
-	(*RemoveVmImage)(nil),      // 24: ownship.agent.v1.RemoveVmImage
-	(*ConvertPrepare)(nil),     // 25: ownship.agent.v1.ConvertPrepare
-	(*ConvertCommit)(nil),      // 26: ownship.agent.v1.ConvertCommit
-	(*ConvertRollback)(nil),    // 27: ownship.agent.v1.ConvertRollback
-	(*Adopt)(nil),              // 28: ownship.agent.v1.Adopt
-	(*Uninstall)(nil),          // 29: ownship.agent.v1.Uninstall
-	(*AdoptedWorkload)(nil),    // 30: ownship.agent.v1.AdoptedWorkload
-	(*DbQuery)(nil),            // 31: ownship.agent.v1.DbQuery
-	(*DbStatement)(nil),        // 32: ownship.agent.v1.DbStatement
-	(*DbValue)(nil),            // 33: ownship.agent.v1.DbValue
-	(*ListVolumeFiles)(nil),    // 34: ownship.agent.v1.ListVolumeFiles
-	(*ReadVolumeFile)(nil),     // 35: ownship.agent.v1.ReadVolumeFile
-	(*S3Target)(nil),           // 36: ownship.agent.v1.S3Target
-	(*ServiceDump)(nil),        // 37: ownship.agent.v1.ServiceDump
-	(*Backup)(nil),             // 38: ownship.agent.v1.Backup
-	(*RestoreBackup)(nil),      // 39: ownship.agent.v1.RestoreBackup
-	(*DeleteBackup)(nil),       // 40: ownship.agent.v1.DeleteBackup
-	(*DiskUsage)(nil),          // 41: ownship.agent.v1.DiskUsage
-	(*Prune)(nil),              // 42: ownship.agent.v1.Prune
-	(*CheckImageUpdate)(nil),   // 43: ownship.agent.v1.CheckImageUpdate
-	(*RequestState)(nil),       // 44: ownship.agent.v1.RequestState
-	(*Sleep)(nil),              // 45: ownship.agent.v1.Sleep
-	(*WakerConfig)(nil),        // 46: ownship.agent.v1.WakerConfig
-	(*Wake)(nil),               // 47: ownship.agent.v1.Wake
-	(*SetRootPassword)(nil),    // 48: ownship.agent.v1.SetRootPassword
-	(*RootPasswordResult)(nil), // 49: ownship.agent.v1.RootPasswordResult
-	(*RunCommand)(nil),         // 50: ownship.agent.v1.RunCommand
-	(*TerminalInput)(nil),      // 51: ownship.agent.v1.TerminalInput
-	(*TerminalTunnel)(nil),     // 52: ownship.agent.v1.TerminalTunnel
-	(*TerminalExec)(nil),       // 53: ownship.agent.v1.TerminalExec
-	(*Deploy)(nil),             // 54: ownship.agent.v1.Deploy
-	(*VmImage)(nil),            // 55: ownship.agent.v1.VmImage
-	(*VmImageFetchStatus)(nil), // 56: ownship.agent.v1.VmImageFetchStatus
-	(*ComposeConfig)(nil),      // 57: ownship.agent.v1.ComposeConfig
-	(*LanTarget)(nil),          // 58: ownship.agent.v1.LanTarget
-	(*TailscaleTarget)(nil),    // 59: ownship.agent.v1.TailscaleTarget
-	(*DeployHooks)(nil),        // 60: ownship.agent.v1.DeployHooks
-	(*NetworkConfig)(nil),      // 61: ownship.agent.v1.NetworkConfig
-	(*RestoreHint)(nil),        // 62: ownship.agent.v1.RestoreHint
-	(*BasicAuth)(nil),          // 63: ownship.agent.v1.BasicAuth
-	(*RegistryAuth)(nil),       // 64: ownship.agent.v1.RegistryAuth
-	(*ProjectLink)(nil),        // 65: ownship.agent.v1.ProjectLink
-	(*VolumeMount)(nil),        // 66: ownship.agent.v1.VolumeMount
-	(*HealthcheckConfig)(nil),  // 67: ownship.agent.v1.HealthcheckConfig
-	(*CacheConfig)(nil),        // 68: ownship.agent.v1.CacheConfig
-	(*Destroy)(nil),            // 69: ownship.agent.v1.Destroy
-	(*RouteUpdate)(nil),        // 70: ownship.agent.v1.RouteUpdate
-	(*NetworkUpdate)(nil),      // 71: ownship.agent.v1.NetworkUpdate
-	(*AgentUpdate)(nil),        // 72: ownship.agent.v1.AgentUpdate
-	(*Event)(nil),              // 73: ownship.agent.v1.Event
-	(*FleetInventory)(nil),     // 74: ownship.agent.v1.FleetInventory
-	(*BlockDevice)(nil),        // 75: ownship.agent.v1.BlockDevice
-	(*NetInterface)(nil),       // 76: ownship.agent.v1.NetInterface
-	(*FleetUpdates)(nil),       // 77: ownship.agent.v1.FleetUpdates
-	(*PackageUpdate)(nil),      // 78: ownship.agent.v1.PackageUpdate
-	(*ZfsReport)(nil),          // 79: ownship.agent.v1.ZfsReport
-	(*ZfsPool)(nil),            // 80: ownship.agent.v1.ZfsPool
-	(*FleetRunOutput)(nil),     // 81: ownship.agent.v1.FleetRunOutput
-	(*FleetRunResult)(nil),     // 82: ownship.agent.v1.FleetRunResult
-	(*AppHealth)(nil),          // 83: ownship.agent.v1.AppHealth
-	(*ConvertResult)(nil),      // 84: ownship.agent.v1.ConvertResult
-	(*DbQueryResult)(nil),      // 85: ownship.agent.v1.DbQueryResult
-	(*DbResultSet)(nil),        // 86: ownship.agent.v1.DbResultSet
-	(*DbColumn)(nil),           // 87: ownship.agent.v1.DbColumn
-	(*DbRow)(nil),              // 88: ownship.agent.v1.DbRow
-	(*DbCell)(nil),             // 89: ownship.agent.v1.DbCell
-	(*HardwareReport)(nil),     // 90: ownship.agent.v1.HardwareReport
-	(*DiskHealth)(nil),         // 91: ownship.agent.v1.DiskHealth
-	(*Temperature)(nil),        // 92: ownship.agent.v1.Temperature
-	(*UpsStatus)(nil),          // 93: ownship.agent.v1.UpsStatus
-	(*VolumeFileEntry)(nil),    // 94: ownship.agent.v1.VolumeFileEntry
-	(*VolumeFileList)(nil),     // 95: ownship.agent.v1.VolumeFileList
-	(*RelayRequest)(nil),       // 96: ownship.agent.v1.RelayRequest
-	(*RelayHead)(nil),          // 97: ownship.agent.v1.RelayHead
-	(*RelayHeader)(nil),        // 98: ownship.agent.v1.RelayHeader
-	(*RelayResponse)(nil),      // 99: ownship.agent.v1.RelayResponse
-	(*VolumeFileChunk)(nil),    // 100: ownship.agent.v1.VolumeFileChunk
-	(*BackupResult)(nil),       // 101: ownship.agent.v1.BackupResult
-	(*DiskUsageReport)(nil),    // 102: ownship.agent.v1.DiskUsageReport
-	(*VolumeUsage)(nil),        // 103: ownship.agent.v1.VolumeUsage
-	(*ImageUpdateStatus)(nil),  // 104: ownship.agent.v1.ImageUpdateStatus
-	(*RuntimeLogChunk)(nil),    // 105: ownship.agent.v1.RuntimeLogChunk
-	(*Metrics)(nil),            // 106: ownship.agent.v1.Metrics
-	(*ProjectMetrics)(nil),     // 107: ownship.agent.v1.ProjectMetrics
-	(*SleepStateChanged)(nil),  // 108: ownship.agent.v1.SleepStateChanged
-	(*CommandResult)(nil),      // 109: ownship.agent.v1.CommandResult
-	(*TerminalOutput)(nil),     // 110: ownship.agent.v1.TerminalOutput
-	(*Hello)(nil),              // 111: ownship.agent.v1.Hello
-	(*EngineInfo)(nil),         // 112: ownship.agent.v1.EngineInfo
-	(*Gpu)(nil),                // 113: ownship.agent.v1.Gpu
-	(*NodeInfo)(nil),           // 114: ownship.agent.v1.NodeInfo
-	(*Lifecycle)(nil),          // 115: ownship.agent.v1.Lifecycle
-	(*LogChunk)(nil),           // 116: ownship.agent.v1.LogChunk
-	(*Deployed)(nil),           // 117: ownship.agent.v1.Deployed
-	(*Failure)(nil),            // 118: ownship.agent.v1.Failure
-	(*State)(nil),              // 119: ownship.agent.v1.State
-	(*ProjectState)(nil),       // 120: ownship.agent.v1.ProjectState
-	(*Heartbeat)(nil),          // 121: ownship.agent.v1.Heartbeat
-	(*Ack)(nil),                // 122: ownship.agent.v1.Ack
-	(*AgentInfo)(nil),          // 123: ownship.agent.v1.AgentInfo
-	(*RepoSource)(nil),         // 124: ownship.agent.v1.RepoSource
-	(*Resources)(nil),          // 125: ownship.agent.v1.Resources
-	(*BuildConfig)(nil),        // 126: ownship.agent.v1.BuildConfig
-	(*RuntimeConfig)(nil),      // 127: ownship.agent.v1.RuntimeConfig
-	(*CloudflareTarget)(nil),   // 128: ownship.agent.v1.CloudflareTarget
-	(*EnvEntry)(nil),           // 129: ownship.agent.v1.EnvEntry
-	(*ActualState)(nil),        // 130: ownship.agent.v1.ActualState
-	(*EndpointSpec)(nil),       // 131: ownship.agent.v1.EndpointSpec
-	(*AccessPolicy)(nil),       // 132: ownship.agent.v1.AccessPolicy
-	(*AccessRule)(nil),         // 133: ownship.agent.v1.AccessRule
-	(*AccessKey)(nil),          // 134: ownship.agent.v1.AccessKey
-	(*AccessReport)(nil),       // 135: ownship.agent.v1.AccessReport
-	(*AccessCount)(nil),        // 136: ownship.agent.v1.AccessCount
-	(*AccessDenial)(nil),       // 137: ownship.agent.v1.AccessDenial
-	(*EndpointUpdate)(nil),     // 138: ownship.agent.v1.EndpointUpdate
-	(*EndpointRemove)(nil),     // 139: ownship.agent.v1.EndpointRemove
-	(*EndpointResult)(nil),     // 140: ownship.agent.v1.EndpointResult
-	nil,                        // 141: ownship.agent.v1.TerraformRun.EnvEntry
-	nil,                        // 142: ownship.agent.v1.AccessPolicy.NotBeforeEntry
+	(TerminalTarget)(0),            // 0: ownship.agent.v1.TerminalTarget
+	(GuestKind)(0),                 // 1: ownship.agent.v1.GuestKind
+	(ContainerEngine)(0),           // 2: ownship.agent.v1.ContainerEngine
+	(Phase)(0),                     // 3: ownship.agent.v1.Phase
+	(LogStream)(0),                 // 4: ownship.agent.v1.LogStream
+	(BuildType)(0),                 // 5: ownship.agent.v1.BuildType
+	(EndpointExposure)(0),          // 6: ownship.agent.v1.EndpointExposure
+	(*PairRequest)(nil),            // 7: ownship.agent.v1.PairRequest
+	(*PairResponse)(nil),           // 8: ownship.agent.v1.PairResponse
+	(*Command)(nil),                // 9: ownship.agent.v1.Command
+	(*FleetScan)(nil),              // 10: ownship.agent.v1.FleetScan
+	(*FleetApplyUpdates)(nil),      // 11: ownship.agent.v1.FleetApplyUpdates
+	(*ZfsScrub)(nil),               // 12: ownship.agent.v1.ZfsScrub
+	(*CancelDeploy)(nil),           // 13: ownship.agent.v1.CancelDeploy
+	(*TerraformRun)(nil),           // 14: ownship.agent.v1.TerraformRun
+	(*TerraformBackend)(nil),       // 15: ownship.agent.v1.TerraformBackend
+	(*TerraformLog)(nil),           // 16: ownship.agent.v1.TerraformLog
+	(*TerraformChange)(nil),        // 17: ownship.agent.v1.TerraformChange
+	(*TerraformResult)(nil),        // 18: ownship.agent.v1.TerraformResult
+	(*BalancerUpdate)(nil),         // 19: ownship.agent.v1.BalancerUpdate
+	(*BalancerPeer)(nil),           // 20: ownship.agent.v1.BalancerPeer
+	(*VmImageSource)(nil),          // 21: ownship.agent.v1.VmImageSource
+	(*RhelSubscription)(nil),       // 22: ownship.agent.v1.RhelSubscription
+	(*FetchVmImage)(nil),           // 23: ownship.agent.v1.FetchVmImage
+	(*RemoveVmImage)(nil),          // 24: ownship.agent.v1.RemoveVmImage
+	(*ConvertPrepare)(nil),         // 25: ownship.agent.v1.ConvertPrepare
+	(*ConvertCommit)(nil),          // 26: ownship.agent.v1.ConvertCommit
+	(*ConvertRollback)(nil),        // 27: ownship.agent.v1.ConvertRollback
+	(*Adopt)(nil),                  // 28: ownship.agent.v1.Adopt
+	(*Uninstall)(nil),              // 29: ownship.agent.v1.Uninstall
+	(*AdoptedWorkload)(nil),        // 30: ownship.agent.v1.AdoptedWorkload
+	(*DbQuery)(nil),                // 31: ownship.agent.v1.DbQuery
+	(*DbStatement)(nil),            // 32: ownship.agent.v1.DbStatement
+	(*DbValue)(nil),                // 33: ownship.agent.v1.DbValue
+	(*ListVolumeFiles)(nil),        // 34: ownship.agent.v1.ListVolumeFiles
+	(*ReadVolumeFile)(nil),         // 35: ownship.agent.v1.ReadVolumeFile
+	(*S3Target)(nil),               // 36: ownship.agent.v1.S3Target
+	(*ServiceDump)(nil),            // 37: ownship.agent.v1.ServiceDump
+	(*Backup)(nil),                 // 38: ownship.agent.v1.Backup
+	(*RestoreBackup)(nil),          // 39: ownship.agent.v1.RestoreBackup
+	(*DeleteBackup)(nil),           // 40: ownship.agent.v1.DeleteBackup
+	(*DiskUsage)(nil),              // 41: ownship.agent.v1.DiskUsage
+	(*Prune)(nil),                  // 42: ownship.agent.v1.Prune
+	(*CheckImageUpdate)(nil),       // 43: ownship.agent.v1.CheckImageUpdate
+	(*RequestState)(nil),           // 44: ownship.agent.v1.RequestState
+	(*Sleep)(nil),                  // 45: ownship.agent.v1.Sleep
+	(*WakerConfig)(nil),            // 46: ownship.agent.v1.WakerConfig
+	(*Wake)(nil),                   // 47: ownship.agent.v1.Wake
+	(*SetRootPassword)(nil),        // 48: ownship.agent.v1.SetRootPassword
+	(*RootPasswordResult)(nil),     // 49: ownship.agent.v1.RootPasswordResult
+	(*RunCommand)(nil),             // 50: ownship.agent.v1.RunCommand
+	(*TerminalInput)(nil),          // 51: ownship.agent.v1.TerminalInput
+	(*TerminalTunnel)(nil),         // 52: ownship.agent.v1.TerminalTunnel
+	(*TerminalExec)(nil),           // 53: ownship.agent.v1.TerminalExec
+	(*Deploy)(nil),                 // 54: ownship.agent.v1.Deploy
+	(*VmImage)(nil),                // 55: ownship.agent.v1.VmImage
+	(*VmImageFetchStatus)(nil),     // 56: ownship.agent.v1.VmImageFetchStatus
+	(*ComposeConfig)(nil),          // 57: ownship.agent.v1.ComposeConfig
+	(*LanTarget)(nil),              // 58: ownship.agent.v1.LanTarget
+	(*TailscaleTarget)(nil),        // 59: ownship.agent.v1.TailscaleTarget
+	(*DeployHooks)(nil),            // 60: ownship.agent.v1.DeployHooks
+	(*NetworkConfig)(nil),          // 61: ownship.agent.v1.NetworkConfig
+	(*RestoreHint)(nil),            // 62: ownship.agent.v1.RestoreHint
+	(*BasicAuth)(nil),              // 63: ownship.agent.v1.BasicAuth
+	(*RegistryAuth)(nil),           // 64: ownship.agent.v1.RegistryAuth
+	(*ProjectLink)(nil),            // 65: ownship.agent.v1.ProjectLink
+	(*VolumeMount)(nil),            // 66: ownship.agent.v1.VolumeMount
+	(*HealthcheckConfig)(nil),      // 67: ownship.agent.v1.HealthcheckConfig
+	(*CacheConfig)(nil),            // 68: ownship.agent.v1.CacheConfig
+	(*Destroy)(nil),                // 69: ownship.agent.v1.Destroy
+	(*RouteUpdate)(nil),            // 70: ownship.agent.v1.RouteUpdate
+	(*NetworkUpdate)(nil),          // 71: ownship.agent.v1.NetworkUpdate
+	(*AgentUpdate)(nil),            // 72: ownship.agent.v1.AgentUpdate
+	(*Event)(nil),                  // 73: ownship.agent.v1.Event
+	(*FleetInventory)(nil),         // 74: ownship.agent.v1.FleetInventory
+	(*BlockDevice)(nil),            // 75: ownship.agent.v1.BlockDevice
+	(*NetInterface)(nil),           // 76: ownship.agent.v1.NetInterface
+	(*FleetUpdates)(nil),           // 77: ownship.agent.v1.FleetUpdates
+	(*PackageUpdate)(nil),          // 78: ownship.agent.v1.PackageUpdate
+	(*ZfsReport)(nil),              // 79: ownship.agent.v1.ZfsReport
+	(*ZfsPool)(nil),                // 80: ownship.agent.v1.ZfsPool
+	(*FleetRunOutput)(nil),         // 81: ownship.agent.v1.FleetRunOutput
+	(*FleetRunResult)(nil),         // 82: ownship.agent.v1.FleetRunResult
+	(*AppHealth)(nil),              // 83: ownship.agent.v1.AppHealth
+	(*ConvertResult)(nil),          // 84: ownship.agent.v1.ConvertResult
+	(*DbQueryResult)(nil),          // 85: ownship.agent.v1.DbQueryResult
+	(*DbResultSet)(nil),            // 86: ownship.agent.v1.DbResultSet
+	(*DbColumn)(nil),               // 87: ownship.agent.v1.DbColumn
+	(*DbRow)(nil),                  // 88: ownship.agent.v1.DbRow
+	(*DbCell)(nil),                 // 89: ownship.agent.v1.DbCell
+	(*HardwareReport)(nil),         // 90: ownship.agent.v1.HardwareReport
+	(*DiskHealth)(nil),             // 91: ownship.agent.v1.DiskHealth
+	(*Temperature)(nil),            // 92: ownship.agent.v1.Temperature
+	(*UpsStatus)(nil),              // 93: ownship.agent.v1.UpsStatus
+	(*VolumeFileEntry)(nil),        // 94: ownship.agent.v1.VolumeFileEntry
+	(*VolumeFileList)(nil),         // 95: ownship.agent.v1.VolumeFileList
+	(*RelayRequest)(nil),           // 96: ownship.agent.v1.RelayRequest
+	(*RelayHead)(nil),              // 97: ownship.agent.v1.RelayHead
+	(*RelayHeader)(nil),            // 98: ownship.agent.v1.RelayHeader
+	(*RelayResponse)(nil),          // 99: ownship.agent.v1.RelayResponse
+	(*VolumeFileChunk)(nil),        // 100: ownship.agent.v1.VolumeFileChunk
+	(*BackupResult)(nil),           // 101: ownship.agent.v1.BackupResult
+	(*DiskUsageReport)(nil),        // 102: ownship.agent.v1.DiskUsageReport
+	(*VolumeUsage)(nil),            // 103: ownship.agent.v1.VolumeUsage
+	(*ImageUpdateStatus)(nil),      // 104: ownship.agent.v1.ImageUpdateStatus
+	(*RuntimeLogChunk)(nil),        // 105: ownship.agent.v1.RuntimeLogChunk
+	(*Metrics)(nil),                // 106: ownship.agent.v1.Metrics
+	(*ProjectMetrics)(nil),         // 107: ownship.agent.v1.ProjectMetrics
+	(*SleepStateChanged)(nil),      // 108: ownship.agent.v1.SleepStateChanged
+	(*CommandResult)(nil),          // 109: ownship.agent.v1.CommandResult
+	(*TerminalOutput)(nil),         // 110: ownship.agent.v1.TerminalOutput
+	(*Hello)(nil),                  // 111: ownship.agent.v1.Hello
+	(*EngineInfo)(nil),             // 112: ownship.agent.v1.EngineInfo
+	(*Gpu)(nil),                    // 113: ownship.agent.v1.Gpu
+	(*NodeInfo)(nil),               // 114: ownship.agent.v1.NodeInfo
+	(*Lifecycle)(nil),              // 115: ownship.agent.v1.Lifecycle
+	(*LogChunk)(nil),               // 116: ownship.agent.v1.LogChunk
+	(*Deployed)(nil),               // 117: ownship.agent.v1.Deployed
+	(*Failure)(nil),                // 118: ownship.agent.v1.Failure
+	(*State)(nil),                  // 119: ownship.agent.v1.State
+	(*ProjectState)(nil),           // 120: ownship.agent.v1.ProjectState
+	(*Heartbeat)(nil),              // 121: ownship.agent.v1.Heartbeat
+	(*Ack)(nil),                    // 122: ownship.agent.v1.Ack
+	(*AgentInfo)(nil),              // 123: ownship.agent.v1.AgentInfo
+	(*RepoSource)(nil),             // 124: ownship.agent.v1.RepoSource
+	(*Resources)(nil),              // 125: ownship.agent.v1.Resources
+	(*BuildConfig)(nil),            // 126: ownship.agent.v1.BuildConfig
+	(*RuntimeConfig)(nil),          // 127: ownship.agent.v1.RuntimeConfig
+	(*CloudflareTarget)(nil),       // 128: ownship.agent.v1.CloudflareTarget
+	(*EnvEntry)(nil),               // 129: ownship.agent.v1.EnvEntry
+	(*ActualState)(nil),            // 130: ownship.agent.v1.ActualState
+	(*EndpointSpec)(nil),           // 131: ownship.agent.v1.EndpointSpec
+	(*AccessPolicy)(nil),           // 132: ownship.agent.v1.AccessPolicy
+	(*AccessRule)(nil),             // 133: ownship.agent.v1.AccessRule
+	(*AccessKey)(nil),              // 134: ownship.agent.v1.AccessKey
+	(*AccessReport)(nil),           // 135: ownship.agent.v1.AccessReport
+	(*AccessCount)(nil),            // 136: ownship.agent.v1.AccessCount
+	(*AccessDenial)(nil),           // 137: ownship.agent.v1.AccessDenial
+	(*EndpointUpdate)(nil),         // 138: ownship.agent.v1.EndpointUpdate
+	(*EndpointRemove)(nil),         // 139: ownship.agent.v1.EndpointRemove
+	(*EndpointResult)(nil),         // 140: ownship.agent.v1.EndpointResult
+	(*BackupRepo)(nil),             // 141: ownship.agent.v1.BackupRepo
+	(*NetShare)(nil),               // 142: ownship.agent.v1.NetShare
+	(*PbsTarget)(nil),              // 143: ownship.agent.v1.PbsTarget
+	(*BackupSource)(nil),           // 144: ownship.agent.v1.BackupSource
+	(*VolumeSource)(nil),           // 145: ownship.agent.v1.VolumeSource
+	(*DatabaseSource)(nil),         // 146: ownship.agent.v1.DatabaseSource
+	(*GuestSource)(nil),            // 147: ownship.agent.v1.GuestSource
+	(*BackupJob)(nil),              // 148: ownship.agent.v1.BackupJob
+	(*RepoInit)(nil),               // 149: ownship.agent.v1.RepoInit
+	(*BackupTake)(nil),             // 150: ownship.agent.v1.BackupTake
+	(*HookCommand)(nil),            // 151: ownship.agent.v1.HookCommand
+	(*RepoCopy)(nil),               // 152: ownship.agent.v1.RepoCopy
+	(*RepoForget)(nil),             // 153: ownship.agent.v1.RepoForget
+	(*RepoCheck)(nil),              // 154: ownship.agent.v1.RepoCheck
+	(*SnapshotRestore)(nil),        // 155: ownship.agent.v1.SnapshotRestore
+	(*SnapshotVerify)(nil),         // 156: ownship.agent.v1.SnapshotVerify
+	(*BackupJobResult)(nil),        // 157: ownship.agent.v1.BackupJobResult
+	(*SnapshotBrowse)(nil),         // 158: ownship.agent.v1.SnapshotBrowse
+	(*BrowseEntry)(nil),            // 159: ownship.agent.v1.BrowseEntry
+	(*SnapshotBrowseResult)(nil),   // 160: ownship.agent.v1.SnapshotBrowseResult
+	(*SnapshotDownload)(nil),       // 161: ownship.agent.v1.SnapshotDownload
+	(*SnapshotDownloadCredit)(nil), // 162: ownship.agent.v1.SnapshotDownloadCredit
+	(*SnapshotChunk)(nil),          // 163: ownship.agent.v1.SnapshotChunk
+	nil,                            // 164: ownship.agent.v1.TerraformRun.EnvEntry
+	nil,                            // 165: ownship.agent.v1.AccessPolicy.NotBeforeEntry
 }
 var file_ownship_agent_v1_agent_proto_depIdxs = []int32{
 	123, // 0: ownship.agent.v1.PairRequest.agent:type_name -> ownship.agent.v1.AgentInfo
@@ -12893,150 +14988,190 @@ var file_ownship_agent_v1_agent_proto_depIdxs = []int32{
 	12,  // 34: ownship.agent.v1.Command.zfs_scrub:type_name -> ownship.agent.v1.ZfsScrub
 	138, // 35: ownship.agent.v1.Command.endpoint_update:type_name -> ownship.agent.v1.EndpointUpdate
 	139, // 36: ownship.agent.v1.Command.endpoint_remove:type_name -> ownship.agent.v1.EndpointRemove
-	124, // 37: ownship.agent.v1.TerraformRun.repo:type_name -> ownship.agent.v1.RepoSource
-	141, // 38: ownship.agent.v1.TerraformRun.env:type_name -> ownship.agent.v1.TerraformRun.EnvEntry
-	15,  // 39: ownship.agent.v1.TerraformRun.backend:type_name -> ownship.agent.v1.TerraformBackend
-	4,   // 40: ownship.agent.v1.TerraformLog.stream:type_name -> ownship.agent.v1.LogStream
-	17,  // 41: ownship.agent.v1.TerraformResult.changes:type_name -> ownship.agent.v1.TerraformChange
-	20,  // 42: ownship.agent.v1.BalancerUpdate.peers:type_name -> ownship.agent.v1.BalancerPeer
-	128, // 43: ownship.agent.v1.BalancerUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	21,  // 44: ownship.agent.v1.FetchVmImage.source:type_name -> ownship.agent.v1.VmImageSource
-	1,   // 45: ownship.agent.v1.ConvertPrepare.to_kind:type_name -> ownship.agent.v1.GuestKind
-	125, // 46: ownship.agent.v1.ConvertPrepare.resources:type_name -> ownship.agent.v1.Resources
-	61,  // 47: ownship.agent.v1.ConvertPrepare.network:type_name -> ownship.agent.v1.NetworkConfig
-	2,   // 48: ownship.agent.v1.ConvertPrepare.container_engine:type_name -> ownship.agent.v1.ContainerEngine
-	21,  // 49: ownship.agent.v1.ConvertPrepare.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
-	22,  // 50: ownship.agent.v1.ConvertPrepare.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
-	30,  // 51: ownship.agent.v1.Adopt.workloads:type_name -> ownship.agent.v1.AdoptedWorkload
-	1,   // 52: ownship.agent.v1.AdoptedWorkload.guest_kind:type_name -> ownship.agent.v1.GuestKind
-	32,  // 53: ownship.agent.v1.DbQuery.statements:type_name -> ownship.agent.v1.DbStatement
-	33,  // 54: ownship.agent.v1.DbStatement.params:type_name -> ownship.agent.v1.DbValue
-	37,  // 55: ownship.agent.v1.Backup.service:type_name -> ownship.agent.v1.ServiceDump
-	36,  // 56: ownship.agent.v1.Backup.s3:type_name -> ownship.agent.v1.S3Target
-	37,  // 57: ownship.agent.v1.RestoreBackup.service:type_name -> ownship.agent.v1.ServiceDump
-	36,  // 58: ownship.agent.v1.RestoreBackup.s3:type_name -> ownship.agent.v1.S3Target
-	36,  // 59: ownship.agent.v1.DeleteBackup.s3:type_name -> ownship.agent.v1.S3Target
-	64,  // 60: ownship.agent.v1.CheckImageUpdate.auth:type_name -> ownship.agent.v1.RegistryAuth
-	46,  // 61: ownship.agent.v1.Sleep.waker:type_name -> ownship.agent.v1.WakerConfig
-	67,  // 62: ownship.agent.v1.WakerConfig.health:type_name -> ownship.agent.v1.HealthcheckConfig
-	53,  // 63: ownship.agent.v1.TerminalInput.exec:type_name -> ownship.agent.v1.TerminalExec
-	0,   // 64: ownship.agent.v1.TerminalInput.target:type_name -> ownship.agent.v1.TerminalTarget
-	52,  // 65: ownship.agent.v1.TerminalInput.tunnel:type_name -> ownship.agent.v1.TerminalTunnel
-	129, // 66: ownship.agent.v1.TerminalExec.env:type_name -> ownship.agent.v1.EnvEntry
-	124, // 67: ownship.agent.v1.Deploy.repo:type_name -> ownship.agent.v1.RepoSource
-	125, // 68: ownship.agent.v1.Deploy.resources:type_name -> ownship.agent.v1.Resources
-	126, // 69: ownship.agent.v1.Deploy.build:type_name -> ownship.agent.v1.BuildConfig
-	127, // 70: ownship.agent.v1.Deploy.runtime:type_name -> ownship.agent.v1.RuntimeConfig
-	128, // 71: ownship.agent.v1.Deploy.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	129, // 72: ownship.agent.v1.Deploy.env:type_name -> ownship.agent.v1.EnvEntry
-	67,  // 73: ownship.agent.v1.Deploy.health:type_name -> ownship.agent.v1.HealthcheckConfig
-	68,  // 74: ownship.agent.v1.Deploy.cache:type_name -> ownship.agent.v1.CacheConfig
-	66,  // 75: ownship.agent.v1.Deploy.volumes:type_name -> ownship.agent.v1.VolumeMount
-	64,  // 76: ownship.agent.v1.Deploy.registry_auth:type_name -> ownship.agent.v1.RegistryAuth
-	63,  // 77: ownship.agent.v1.Deploy.basic_auth:type_name -> ownship.agent.v1.BasicAuth
-	65,  // 78: ownship.agent.v1.Deploy.links:type_name -> ownship.agent.v1.ProjectLink
-	62,  // 79: ownship.agent.v1.Deploy.restore:type_name -> ownship.agent.v1.RestoreHint
-	61,  // 80: ownship.agent.v1.Deploy.network:type_name -> ownship.agent.v1.NetworkConfig
-	60,  // 81: ownship.agent.v1.Deploy.hooks:type_name -> ownship.agent.v1.DeployHooks
-	58,  // 82: ownship.agent.v1.Deploy.lan:type_name -> ownship.agent.v1.LanTarget
-	59,  // 83: ownship.agent.v1.Deploy.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
-	57,  // 84: ownship.agent.v1.Deploy.compose:type_name -> ownship.agent.v1.ComposeConfig
-	2,   // 85: ownship.agent.v1.Deploy.container_engine:type_name -> ownship.agent.v1.ContainerEngine
-	1,   // 86: ownship.agent.v1.Deploy.guest_kind:type_name -> ownship.agent.v1.GuestKind
-	21,  // 87: ownship.agent.v1.Deploy.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
-	22,  // 88: ownship.agent.v1.Deploy.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
-	131, // 89: ownship.agent.v1.Deploy.endpoint:type_name -> ownship.agent.v1.EndpointSpec
-	36,  // 90: ownship.agent.v1.RestoreHint.s3:type_name -> ownship.agent.v1.S3Target
-	128, // 91: ownship.agent.v1.RouteUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	58,  // 92: ownship.agent.v1.RouteUpdate.lan:type_name -> ownship.agent.v1.LanTarget
-	61,  // 93: ownship.agent.v1.NetworkUpdate.network:type_name -> ownship.agent.v1.NetworkConfig
-	111, // 94: ownship.agent.v1.Event.hello:type_name -> ownship.agent.v1.Hello
-	115, // 95: ownship.agent.v1.Event.lifecycle:type_name -> ownship.agent.v1.Lifecycle
-	116, // 96: ownship.agent.v1.Event.log:type_name -> ownship.agent.v1.LogChunk
-	117, // 97: ownship.agent.v1.Event.deployed:type_name -> ownship.agent.v1.Deployed
-	118, // 98: ownship.agent.v1.Event.error:type_name -> ownship.agent.v1.Failure
-	119, // 99: ownship.agent.v1.Event.state:type_name -> ownship.agent.v1.State
-	121, // 100: ownship.agent.v1.Event.heartbeat:type_name -> ownship.agent.v1.Heartbeat
-	122, // 101: ownship.agent.v1.Event.ack:type_name -> ownship.agent.v1.Ack
-	105, // 102: ownship.agent.v1.Event.runtime_log:type_name -> ownship.agent.v1.RuntimeLogChunk
-	106, // 103: ownship.agent.v1.Event.metrics:type_name -> ownship.agent.v1.Metrics
-	108, // 104: ownship.agent.v1.Event.sleep_state:type_name -> ownship.agent.v1.SleepStateChanged
-	109, // 105: ownship.agent.v1.Event.command_result:type_name -> ownship.agent.v1.CommandResult
-	110, // 106: ownship.agent.v1.Event.terminal_output:type_name -> ownship.agent.v1.TerminalOutput
-	101, // 107: ownship.agent.v1.Event.backup_result:type_name -> ownship.agent.v1.BackupResult
-	102, // 108: ownship.agent.v1.Event.disk_usage:type_name -> ownship.agent.v1.DiskUsageReport
-	104, // 109: ownship.agent.v1.Event.image_update:type_name -> ownship.agent.v1.ImageUpdateStatus
-	95,  // 110: ownship.agent.v1.Event.volume_file_list:type_name -> ownship.agent.v1.VolumeFileList
-	100, // 111: ownship.agent.v1.Event.volume_file_chunk:type_name -> ownship.agent.v1.VolumeFileChunk
-	90,  // 112: ownship.agent.v1.Event.hardware:type_name -> ownship.agent.v1.HardwareReport
-	99,  // 113: ownship.agent.v1.Event.relay_response:type_name -> ownship.agent.v1.RelayResponse
-	85,  // 114: ownship.agent.v1.Event.db_query_result:type_name -> ownship.agent.v1.DbQueryResult
-	84,  // 115: ownship.agent.v1.Event.convert_result:type_name -> ownship.agent.v1.ConvertResult
-	56,  // 116: ownship.agent.v1.Event.vm_image_fetch_status:type_name -> ownship.agent.v1.VmImageFetchStatus
-	83,  // 117: ownship.agent.v1.Event.app_health:type_name -> ownship.agent.v1.AppHealth
-	49,  // 118: ownship.agent.v1.Event.root_password_result:type_name -> ownship.agent.v1.RootPasswordResult
-	16,  // 119: ownship.agent.v1.Event.terraform_log:type_name -> ownship.agent.v1.TerraformLog
-	18,  // 120: ownship.agent.v1.Event.terraform_result:type_name -> ownship.agent.v1.TerraformResult
-	74,  // 121: ownship.agent.v1.Event.fleet_inventory:type_name -> ownship.agent.v1.FleetInventory
-	77,  // 122: ownship.agent.v1.Event.fleet_updates:type_name -> ownship.agent.v1.FleetUpdates
-	79,  // 123: ownship.agent.v1.Event.zfs_report:type_name -> ownship.agent.v1.ZfsReport
-	81,  // 124: ownship.agent.v1.Event.fleet_run_output:type_name -> ownship.agent.v1.FleetRunOutput
-	82,  // 125: ownship.agent.v1.Event.fleet_run_result:type_name -> ownship.agent.v1.FleetRunResult
-	140, // 126: ownship.agent.v1.Event.endpoint_result:type_name -> ownship.agent.v1.EndpointResult
-	135, // 127: ownship.agent.v1.Event.access_report:type_name -> ownship.agent.v1.AccessReport
-	75,  // 128: ownship.agent.v1.FleetInventory.disks:type_name -> ownship.agent.v1.BlockDevice
-	76,  // 129: ownship.agent.v1.FleetInventory.interfaces:type_name -> ownship.agent.v1.NetInterface
-	113, // 130: ownship.agent.v1.FleetInventory.gpus:type_name -> ownship.agent.v1.Gpu
-	78,  // 131: ownship.agent.v1.FleetUpdates.packages:type_name -> ownship.agent.v1.PackageUpdate
-	80,  // 132: ownship.agent.v1.ZfsReport.pools:type_name -> ownship.agent.v1.ZfsPool
-	86,  // 133: ownship.agent.v1.DbQueryResult.results:type_name -> ownship.agent.v1.DbResultSet
-	87,  // 134: ownship.agent.v1.DbResultSet.columns:type_name -> ownship.agent.v1.DbColumn
-	88,  // 135: ownship.agent.v1.DbResultSet.rows:type_name -> ownship.agent.v1.DbRow
-	89,  // 136: ownship.agent.v1.DbRow.cells:type_name -> ownship.agent.v1.DbCell
-	91,  // 137: ownship.agent.v1.HardwareReport.disks:type_name -> ownship.agent.v1.DiskHealth
-	92,  // 138: ownship.agent.v1.HardwareReport.temperatures:type_name -> ownship.agent.v1.Temperature
-	93,  // 139: ownship.agent.v1.HardwareReport.ups:type_name -> ownship.agent.v1.UpsStatus
-	94,  // 140: ownship.agent.v1.VolumeFileList.entries:type_name -> ownship.agent.v1.VolumeFileEntry
-	97,  // 141: ownship.agent.v1.RelayRequest.head:type_name -> ownship.agent.v1.RelayHead
-	98,  // 142: ownship.agent.v1.RelayHead.headers:type_name -> ownship.agent.v1.RelayHeader
-	97,  // 143: ownship.agent.v1.RelayResponse.head:type_name -> ownship.agent.v1.RelayHead
-	103, // 144: ownship.agent.v1.DiskUsageReport.volumes:type_name -> ownship.agent.v1.VolumeUsage
-	4,   // 145: ownship.agent.v1.RuntimeLogChunk.stream:type_name -> ownship.agent.v1.LogStream
-	107, // 146: ownship.agent.v1.Metrics.samples:type_name -> ownship.agent.v1.ProjectMetrics
-	123, // 147: ownship.agent.v1.Hello.agent:type_name -> ownship.agent.v1.AgentInfo
-	114, // 148: ownship.agent.v1.Hello.nodes:type_name -> ownship.agent.v1.NodeInfo
-	113, // 149: ownship.agent.v1.Hello.gpus:type_name -> ownship.agent.v1.Gpu
-	112, // 150: ownship.agent.v1.Hello.engines:type_name -> ownship.agent.v1.EngineInfo
-	55,  // 151: ownship.agent.v1.Hello.vm_images:type_name -> ownship.agent.v1.VmImage
-	2,   // 152: ownship.agent.v1.EngineInfo.kind:type_name -> ownship.agent.v1.ContainerEngine
-	3,   // 153: ownship.agent.v1.Lifecycle.phase:type_name -> ownship.agent.v1.Phase
-	4,   // 154: ownship.agent.v1.LogChunk.stream:type_name -> ownship.agent.v1.LogStream
-	130, // 155: ownship.agent.v1.Deployed.actual:type_name -> ownship.agent.v1.ActualState
-	1,   // 156: ownship.agent.v1.Deployed.guest_kind:type_name -> ownship.agent.v1.GuestKind
-	120, // 157: ownship.agent.v1.State.projects:type_name -> ownship.agent.v1.ProjectState
-	114, // 158: ownship.agent.v1.Heartbeat.nodes:type_name -> ownship.agent.v1.NodeInfo
-	5,   // 159: ownship.agent.v1.BuildConfig.type:type_name -> ownship.agent.v1.BuildType
-	6,   // 160: ownship.agent.v1.EndpointSpec.exposure:type_name -> ownship.agent.v1.EndpointExposure
-	128, // 161: ownship.agent.v1.EndpointSpec.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
-	58,  // 162: ownship.agent.v1.EndpointSpec.lan:type_name -> ownship.agent.v1.LanTarget
-	59,  // 163: ownship.agent.v1.EndpointSpec.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
-	132, // 164: ownship.agent.v1.EndpointSpec.access:type_name -> ownship.agent.v1.AccessPolicy
-	133, // 165: ownship.agent.v1.AccessPolicy.rules:type_name -> ownship.agent.v1.AccessRule
-	134, // 166: ownship.agent.v1.AccessPolicy.keys:type_name -> ownship.agent.v1.AccessKey
-	142, // 167: ownship.agent.v1.AccessPolicy.not_before:type_name -> ownship.agent.v1.AccessPolicy.NotBeforeEntry
-	136, // 168: ownship.agent.v1.AccessReport.counts:type_name -> ownship.agent.v1.AccessCount
-	137, // 169: ownship.agent.v1.AccessReport.denials:type_name -> ownship.agent.v1.AccessDenial
-	131, // 170: ownship.agent.v1.EndpointUpdate.spec:type_name -> ownship.agent.v1.EndpointSpec
-	131, // 171: ownship.agent.v1.EndpointRemove.last:type_name -> ownship.agent.v1.EndpointSpec
-	7,   // 172: ownship.agent.v1.AgentService.Pair:input_type -> ownship.agent.v1.PairRequest
-	73,  // 173: ownship.agent.v1.AgentService.Connect:input_type -> ownship.agent.v1.Event
-	8,   // 174: ownship.agent.v1.AgentService.Pair:output_type -> ownship.agent.v1.PairResponse
-	9,   // 175: ownship.agent.v1.AgentService.Connect:output_type -> ownship.agent.v1.Command
-	174, // [174:176] is the sub-list for method output_type
-	172, // [172:174] is the sub-list for method input_type
-	172, // [172:172] is the sub-list for extension type_name
-	172, // [172:172] is the sub-list for extension extendee
-	0,   // [0:172] is the sub-list for field type_name
+	148, // 37: ownship.agent.v1.Command.backup_job:type_name -> ownship.agent.v1.BackupJob
+	158, // 38: ownship.agent.v1.Command.snapshot_browse:type_name -> ownship.agent.v1.SnapshotBrowse
+	161, // 39: ownship.agent.v1.Command.snapshot_download:type_name -> ownship.agent.v1.SnapshotDownload
+	162, // 40: ownship.agent.v1.Command.snapshot_download_credit:type_name -> ownship.agent.v1.SnapshotDownloadCredit
+	124, // 41: ownship.agent.v1.TerraformRun.repo:type_name -> ownship.agent.v1.RepoSource
+	164, // 42: ownship.agent.v1.TerraformRun.env:type_name -> ownship.agent.v1.TerraformRun.EnvEntry
+	15,  // 43: ownship.agent.v1.TerraformRun.backend:type_name -> ownship.agent.v1.TerraformBackend
+	4,   // 44: ownship.agent.v1.TerraformLog.stream:type_name -> ownship.agent.v1.LogStream
+	17,  // 45: ownship.agent.v1.TerraformResult.changes:type_name -> ownship.agent.v1.TerraformChange
+	20,  // 46: ownship.agent.v1.BalancerUpdate.peers:type_name -> ownship.agent.v1.BalancerPeer
+	128, // 47: ownship.agent.v1.BalancerUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	21,  // 48: ownship.agent.v1.FetchVmImage.source:type_name -> ownship.agent.v1.VmImageSource
+	1,   // 49: ownship.agent.v1.ConvertPrepare.to_kind:type_name -> ownship.agent.v1.GuestKind
+	125, // 50: ownship.agent.v1.ConvertPrepare.resources:type_name -> ownship.agent.v1.Resources
+	61,  // 51: ownship.agent.v1.ConvertPrepare.network:type_name -> ownship.agent.v1.NetworkConfig
+	2,   // 52: ownship.agent.v1.ConvertPrepare.container_engine:type_name -> ownship.agent.v1.ContainerEngine
+	21,  // 53: ownship.agent.v1.ConvertPrepare.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
+	22,  // 54: ownship.agent.v1.ConvertPrepare.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
+	30,  // 55: ownship.agent.v1.Adopt.workloads:type_name -> ownship.agent.v1.AdoptedWorkload
+	1,   // 56: ownship.agent.v1.AdoptedWorkload.guest_kind:type_name -> ownship.agent.v1.GuestKind
+	32,  // 57: ownship.agent.v1.DbQuery.statements:type_name -> ownship.agent.v1.DbStatement
+	33,  // 58: ownship.agent.v1.DbStatement.params:type_name -> ownship.agent.v1.DbValue
+	37,  // 59: ownship.agent.v1.Backup.service:type_name -> ownship.agent.v1.ServiceDump
+	36,  // 60: ownship.agent.v1.Backup.s3:type_name -> ownship.agent.v1.S3Target
+	37,  // 61: ownship.agent.v1.RestoreBackup.service:type_name -> ownship.agent.v1.ServiceDump
+	36,  // 62: ownship.agent.v1.RestoreBackup.s3:type_name -> ownship.agent.v1.S3Target
+	36,  // 63: ownship.agent.v1.DeleteBackup.s3:type_name -> ownship.agent.v1.S3Target
+	64,  // 64: ownship.agent.v1.CheckImageUpdate.auth:type_name -> ownship.agent.v1.RegistryAuth
+	46,  // 65: ownship.agent.v1.Sleep.waker:type_name -> ownship.agent.v1.WakerConfig
+	67,  // 66: ownship.agent.v1.WakerConfig.health:type_name -> ownship.agent.v1.HealthcheckConfig
+	53,  // 67: ownship.agent.v1.TerminalInput.exec:type_name -> ownship.agent.v1.TerminalExec
+	0,   // 68: ownship.agent.v1.TerminalInput.target:type_name -> ownship.agent.v1.TerminalTarget
+	52,  // 69: ownship.agent.v1.TerminalInput.tunnel:type_name -> ownship.agent.v1.TerminalTunnel
+	129, // 70: ownship.agent.v1.TerminalExec.env:type_name -> ownship.agent.v1.EnvEntry
+	124, // 71: ownship.agent.v1.Deploy.repo:type_name -> ownship.agent.v1.RepoSource
+	125, // 72: ownship.agent.v1.Deploy.resources:type_name -> ownship.agent.v1.Resources
+	126, // 73: ownship.agent.v1.Deploy.build:type_name -> ownship.agent.v1.BuildConfig
+	127, // 74: ownship.agent.v1.Deploy.runtime:type_name -> ownship.agent.v1.RuntimeConfig
+	128, // 75: ownship.agent.v1.Deploy.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	129, // 76: ownship.agent.v1.Deploy.env:type_name -> ownship.agent.v1.EnvEntry
+	67,  // 77: ownship.agent.v1.Deploy.health:type_name -> ownship.agent.v1.HealthcheckConfig
+	68,  // 78: ownship.agent.v1.Deploy.cache:type_name -> ownship.agent.v1.CacheConfig
+	66,  // 79: ownship.agent.v1.Deploy.volumes:type_name -> ownship.agent.v1.VolumeMount
+	64,  // 80: ownship.agent.v1.Deploy.registry_auth:type_name -> ownship.agent.v1.RegistryAuth
+	63,  // 81: ownship.agent.v1.Deploy.basic_auth:type_name -> ownship.agent.v1.BasicAuth
+	65,  // 82: ownship.agent.v1.Deploy.links:type_name -> ownship.agent.v1.ProjectLink
+	62,  // 83: ownship.agent.v1.Deploy.restore:type_name -> ownship.agent.v1.RestoreHint
+	61,  // 84: ownship.agent.v1.Deploy.network:type_name -> ownship.agent.v1.NetworkConfig
+	60,  // 85: ownship.agent.v1.Deploy.hooks:type_name -> ownship.agent.v1.DeployHooks
+	58,  // 86: ownship.agent.v1.Deploy.lan:type_name -> ownship.agent.v1.LanTarget
+	59,  // 87: ownship.agent.v1.Deploy.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
+	57,  // 88: ownship.agent.v1.Deploy.compose:type_name -> ownship.agent.v1.ComposeConfig
+	2,   // 89: ownship.agent.v1.Deploy.container_engine:type_name -> ownship.agent.v1.ContainerEngine
+	1,   // 90: ownship.agent.v1.Deploy.guest_kind:type_name -> ownship.agent.v1.GuestKind
+	21,  // 91: ownship.agent.v1.Deploy.vm_image_source:type_name -> ownship.agent.v1.VmImageSource
+	22,  // 92: ownship.agent.v1.Deploy.rhel_subscription:type_name -> ownship.agent.v1.RhelSubscription
+	131, // 93: ownship.agent.v1.Deploy.endpoint:type_name -> ownship.agent.v1.EndpointSpec
+	36,  // 94: ownship.agent.v1.RestoreHint.s3:type_name -> ownship.agent.v1.S3Target
+	141, // 95: ownship.agent.v1.RestoreHint.repo:type_name -> ownship.agent.v1.BackupRepo
+	128, // 96: ownship.agent.v1.RouteUpdate.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	58,  // 97: ownship.agent.v1.RouteUpdate.lan:type_name -> ownship.agent.v1.LanTarget
+	61,  // 98: ownship.agent.v1.NetworkUpdate.network:type_name -> ownship.agent.v1.NetworkConfig
+	111, // 99: ownship.agent.v1.Event.hello:type_name -> ownship.agent.v1.Hello
+	115, // 100: ownship.agent.v1.Event.lifecycle:type_name -> ownship.agent.v1.Lifecycle
+	116, // 101: ownship.agent.v1.Event.log:type_name -> ownship.agent.v1.LogChunk
+	117, // 102: ownship.agent.v1.Event.deployed:type_name -> ownship.agent.v1.Deployed
+	118, // 103: ownship.agent.v1.Event.error:type_name -> ownship.agent.v1.Failure
+	119, // 104: ownship.agent.v1.Event.state:type_name -> ownship.agent.v1.State
+	121, // 105: ownship.agent.v1.Event.heartbeat:type_name -> ownship.agent.v1.Heartbeat
+	122, // 106: ownship.agent.v1.Event.ack:type_name -> ownship.agent.v1.Ack
+	105, // 107: ownship.agent.v1.Event.runtime_log:type_name -> ownship.agent.v1.RuntimeLogChunk
+	106, // 108: ownship.agent.v1.Event.metrics:type_name -> ownship.agent.v1.Metrics
+	108, // 109: ownship.agent.v1.Event.sleep_state:type_name -> ownship.agent.v1.SleepStateChanged
+	109, // 110: ownship.agent.v1.Event.command_result:type_name -> ownship.agent.v1.CommandResult
+	110, // 111: ownship.agent.v1.Event.terminal_output:type_name -> ownship.agent.v1.TerminalOutput
+	101, // 112: ownship.agent.v1.Event.backup_result:type_name -> ownship.agent.v1.BackupResult
+	102, // 113: ownship.agent.v1.Event.disk_usage:type_name -> ownship.agent.v1.DiskUsageReport
+	104, // 114: ownship.agent.v1.Event.image_update:type_name -> ownship.agent.v1.ImageUpdateStatus
+	95,  // 115: ownship.agent.v1.Event.volume_file_list:type_name -> ownship.agent.v1.VolumeFileList
+	100, // 116: ownship.agent.v1.Event.volume_file_chunk:type_name -> ownship.agent.v1.VolumeFileChunk
+	90,  // 117: ownship.agent.v1.Event.hardware:type_name -> ownship.agent.v1.HardwareReport
+	99,  // 118: ownship.agent.v1.Event.relay_response:type_name -> ownship.agent.v1.RelayResponse
+	85,  // 119: ownship.agent.v1.Event.db_query_result:type_name -> ownship.agent.v1.DbQueryResult
+	84,  // 120: ownship.agent.v1.Event.convert_result:type_name -> ownship.agent.v1.ConvertResult
+	56,  // 121: ownship.agent.v1.Event.vm_image_fetch_status:type_name -> ownship.agent.v1.VmImageFetchStatus
+	83,  // 122: ownship.agent.v1.Event.app_health:type_name -> ownship.agent.v1.AppHealth
+	49,  // 123: ownship.agent.v1.Event.root_password_result:type_name -> ownship.agent.v1.RootPasswordResult
+	16,  // 124: ownship.agent.v1.Event.terraform_log:type_name -> ownship.agent.v1.TerraformLog
+	18,  // 125: ownship.agent.v1.Event.terraform_result:type_name -> ownship.agent.v1.TerraformResult
+	74,  // 126: ownship.agent.v1.Event.fleet_inventory:type_name -> ownship.agent.v1.FleetInventory
+	77,  // 127: ownship.agent.v1.Event.fleet_updates:type_name -> ownship.agent.v1.FleetUpdates
+	79,  // 128: ownship.agent.v1.Event.zfs_report:type_name -> ownship.agent.v1.ZfsReport
+	81,  // 129: ownship.agent.v1.Event.fleet_run_output:type_name -> ownship.agent.v1.FleetRunOutput
+	82,  // 130: ownship.agent.v1.Event.fleet_run_result:type_name -> ownship.agent.v1.FleetRunResult
+	140, // 131: ownship.agent.v1.Event.endpoint_result:type_name -> ownship.agent.v1.EndpointResult
+	135, // 132: ownship.agent.v1.Event.access_report:type_name -> ownship.agent.v1.AccessReport
+	157, // 133: ownship.agent.v1.Event.backup_job_result:type_name -> ownship.agent.v1.BackupJobResult
+	160, // 134: ownship.agent.v1.Event.snapshot_browse_result:type_name -> ownship.agent.v1.SnapshotBrowseResult
+	163, // 135: ownship.agent.v1.Event.snapshot_chunk:type_name -> ownship.agent.v1.SnapshotChunk
+	75,  // 136: ownship.agent.v1.FleetInventory.disks:type_name -> ownship.agent.v1.BlockDevice
+	76,  // 137: ownship.agent.v1.FleetInventory.interfaces:type_name -> ownship.agent.v1.NetInterface
+	113, // 138: ownship.agent.v1.FleetInventory.gpus:type_name -> ownship.agent.v1.Gpu
+	78,  // 139: ownship.agent.v1.FleetUpdates.packages:type_name -> ownship.agent.v1.PackageUpdate
+	80,  // 140: ownship.agent.v1.ZfsReport.pools:type_name -> ownship.agent.v1.ZfsPool
+	86,  // 141: ownship.agent.v1.DbQueryResult.results:type_name -> ownship.agent.v1.DbResultSet
+	87,  // 142: ownship.agent.v1.DbResultSet.columns:type_name -> ownship.agent.v1.DbColumn
+	88,  // 143: ownship.agent.v1.DbResultSet.rows:type_name -> ownship.agent.v1.DbRow
+	89,  // 144: ownship.agent.v1.DbRow.cells:type_name -> ownship.agent.v1.DbCell
+	91,  // 145: ownship.agent.v1.HardwareReport.disks:type_name -> ownship.agent.v1.DiskHealth
+	92,  // 146: ownship.agent.v1.HardwareReport.temperatures:type_name -> ownship.agent.v1.Temperature
+	93,  // 147: ownship.agent.v1.HardwareReport.ups:type_name -> ownship.agent.v1.UpsStatus
+	94,  // 148: ownship.agent.v1.VolumeFileList.entries:type_name -> ownship.agent.v1.VolumeFileEntry
+	97,  // 149: ownship.agent.v1.RelayRequest.head:type_name -> ownship.agent.v1.RelayHead
+	98,  // 150: ownship.agent.v1.RelayHead.headers:type_name -> ownship.agent.v1.RelayHeader
+	97,  // 151: ownship.agent.v1.RelayResponse.head:type_name -> ownship.agent.v1.RelayHead
+	103, // 152: ownship.agent.v1.DiskUsageReport.volumes:type_name -> ownship.agent.v1.VolumeUsage
+	4,   // 153: ownship.agent.v1.RuntimeLogChunk.stream:type_name -> ownship.agent.v1.LogStream
+	107, // 154: ownship.agent.v1.Metrics.samples:type_name -> ownship.agent.v1.ProjectMetrics
+	123, // 155: ownship.agent.v1.Hello.agent:type_name -> ownship.agent.v1.AgentInfo
+	114, // 156: ownship.agent.v1.Hello.nodes:type_name -> ownship.agent.v1.NodeInfo
+	113, // 157: ownship.agent.v1.Hello.gpus:type_name -> ownship.agent.v1.Gpu
+	112, // 158: ownship.agent.v1.Hello.engines:type_name -> ownship.agent.v1.EngineInfo
+	55,  // 159: ownship.agent.v1.Hello.vm_images:type_name -> ownship.agent.v1.VmImage
+	2,   // 160: ownship.agent.v1.EngineInfo.kind:type_name -> ownship.agent.v1.ContainerEngine
+	3,   // 161: ownship.agent.v1.Lifecycle.phase:type_name -> ownship.agent.v1.Phase
+	4,   // 162: ownship.agent.v1.LogChunk.stream:type_name -> ownship.agent.v1.LogStream
+	130, // 163: ownship.agent.v1.Deployed.actual:type_name -> ownship.agent.v1.ActualState
+	1,   // 164: ownship.agent.v1.Deployed.guest_kind:type_name -> ownship.agent.v1.GuestKind
+	120, // 165: ownship.agent.v1.State.projects:type_name -> ownship.agent.v1.ProjectState
+	114, // 166: ownship.agent.v1.Heartbeat.nodes:type_name -> ownship.agent.v1.NodeInfo
+	5,   // 167: ownship.agent.v1.BuildConfig.type:type_name -> ownship.agent.v1.BuildType
+	6,   // 168: ownship.agent.v1.EndpointSpec.exposure:type_name -> ownship.agent.v1.EndpointExposure
+	128, // 169: ownship.agent.v1.EndpointSpec.cloudflare:type_name -> ownship.agent.v1.CloudflareTarget
+	58,  // 170: ownship.agent.v1.EndpointSpec.lan:type_name -> ownship.agent.v1.LanTarget
+	59,  // 171: ownship.agent.v1.EndpointSpec.tailscale:type_name -> ownship.agent.v1.TailscaleTarget
+	132, // 172: ownship.agent.v1.EndpointSpec.access:type_name -> ownship.agent.v1.AccessPolicy
+	133, // 173: ownship.agent.v1.AccessPolicy.rules:type_name -> ownship.agent.v1.AccessRule
+	134, // 174: ownship.agent.v1.AccessPolicy.keys:type_name -> ownship.agent.v1.AccessKey
+	165, // 175: ownship.agent.v1.AccessPolicy.not_before:type_name -> ownship.agent.v1.AccessPolicy.NotBeforeEntry
+	136, // 176: ownship.agent.v1.AccessReport.counts:type_name -> ownship.agent.v1.AccessCount
+	137, // 177: ownship.agent.v1.AccessReport.denials:type_name -> ownship.agent.v1.AccessDenial
+	131, // 178: ownship.agent.v1.EndpointUpdate.spec:type_name -> ownship.agent.v1.EndpointSpec
+	131, // 179: ownship.agent.v1.EndpointRemove.last:type_name -> ownship.agent.v1.EndpointSpec
+	36,  // 180: ownship.agent.v1.BackupRepo.s3:type_name -> ownship.agent.v1.S3Target
+	142, // 181: ownship.agent.v1.BackupRepo.nfs:type_name -> ownship.agent.v1.NetShare
+	142, // 182: ownship.agent.v1.BackupRepo.smb:type_name -> ownship.agent.v1.NetShare
+	143, // 183: ownship.agent.v1.BackupRepo.pbs:type_name -> ownship.agent.v1.PbsTarget
+	145, // 184: ownship.agent.v1.BackupSource.volume:type_name -> ownship.agent.v1.VolumeSource
+	146, // 185: ownship.agent.v1.BackupSource.database:type_name -> ownship.agent.v1.DatabaseSource
+	147, // 186: ownship.agent.v1.BackupSource.guest:type_name -> ownship.agent.v1.GuestSource
+	37,  // 187: ownship.agent.v1.DatabaseSource.service:type_name -> ownship.agent.v1.ServiceDump
+	149, // 188: ownship.agent.v1.BackupJob.init:type_name -> ownship.agent.v1.RepoInit
+	150, // 189: ownship.agent.v1.BackupJob.take:type_name -> ownship.agent.v1.BackupTake
+	152, // 190: ownship.agent.v1.BackupJob.copy:type_name -> ownship.agent.v1.RepoCopy
+	153, // 191: ownship.agent.v1.BackupJob.forget:type_name -> ownship.agent.v1.RepoForget
+	154, // 192: ownship.agent.v1.BackupJob.check:type_name -> ownship.agent.v1.RepoCheck
+	155, // 193: ownship.agent.v1.BackupJob.restore:type_name -> ownship.agent.v1.SnapshotRestore
+	156, // 194: ownship.agent.v1.BackupJob.verify:type_name -> ownship.agent.v1.SnapshotVerify
+	141, // 195: ownship.agent.v1.RepoInit.repo:type_name -> ownship.agent.v1.BackupRepo
+	141, // 196: ownship.agent.v1.BackupTake.repo:type_name -> ownship.agent.v1.BackupRepo
+	144, // 197: ownship.agent.v1.BackupTake.source:type_name -> ownship.agent.v1.BackupSource
+	151, // 198: ownship.agent.v1.BackupTake.pre:type_name -> ownship.agent.v1.HookCommand
+	151, // 199: ownship.agent.v1.BackupTake.post:type_name -> ownship.agent.v1.HookCommand
+	141, // 200: ownship.agent.v1.RepoCopy.from:type_name -> ownship.agent.v1.BackupRepo
+	141, // 201: ownship.agent.v1.RepoCopy.to:type_name -> ownship.agent.v1.BackupRepo
+	141, // 202: ownship.agent.v1.RepoForget.repo:type_name -> ownship.agent.v1.BackupRepo
+	141, // 203: ownship.agent.v1.RepoCheck.repo:type_name -> ownship.agent.v1.BackupRepo
+	141, // 204: ownship.agent.v1.SnapshotRestore.repo:type_name -> ownship.agent.v1.BackupRepo
+	144, // 205: ownship.agent.v1.SnapshotRestore.source:type_name -> ownship.agent.v1.BackupSource
+	144, // 206: ownship.agent.v1.SnapshotRestore.target:type_name -> ownship.agent.v1.BackupSource
+	141, // 207: ownship.agent.v1.SnapshotVerify.repo:type_name -> ownship.agent.v1.BackupRepo
+	144, // 208: ownship.agent.v1.SnapshotVerify.source:type_name -> ownship.agent.v1.BackupSource
+	141, // 209: ownship.agent.v1.SnapshotBrowse.repo:type_name -> ownship.agent.v1.BackupRepo
+	159, // 210: ownship.agent.v1.SnapshotBrowseResult.entries:type_name -> ownship.agent.v1.BrowseEntry
+	141, // 211: ownship.agent.v1.SnapshotDownload.repo:type_name -> ownship.agent.v1.BackupRepo
+	7,   // 212: ownship.agent.v1.AgentService.Pair:input_type -> ownship.agent.v1.PairRequest
+	73,  // 213: ownship.agent.v1.AgentService.Connect:input_type -> ownship.agent.v1.Event
+	8,   // 214: ownship.agent.v1.AgentService.Pair:output_type -> ownship.agent.v1.PairResponse
+	9,   // 215: ownship.agent.v1.AgentService.Connect:output_type -> ownship.agent.v1.Command
+	214, // [214:216] is the sub-list for method output_type
+	212, // [212:214] is the sub-list for method input_type
+	212, // [212:212] is the sub-list for extension type_name
+	212, // [212:212] is the sub-list for extension extendee
+	0,   // [0:212] is the sub-list for field type_name
 }
 
 func init() { file_ownship_agent_v1_agent_proto_init() }
@@ -13081,6 +15216,10 @@ func file_ownship_agent_v1_agent_proto_init() {
 		(*Command_ZfsScrub)(nil),
 		(*Command_EndpointUpdate)(nil),
 		(*Command_EndpointRemove)(nil),
+		(*Command_BackupJob)(nil),
+		(*Command_SnapshotBrowse)(nil),
+		(*Command_SnapshotDownload)(nil),
+		(*Command_SnapshotDownloadCredit)(nil),
 	}
 	file_ownship_agent_v1_agent_proto_msgTypes[66].OneofWrappers = []any{
 		(*Event_Hello)(nil),
@@ -13117,6 +15256,31 @@ func file_ownship_agent_v1_agent_proto_init() {
 		(*Event_FleetRunResult)(nil),
 		(*Event_EndpointResult)(nil),
 		(*Event_AccessReport)(nil),
+		(*Event_BackupJobResult)(nil),
+		(*Event_SnapshotBrowseResult)(nil),
+		(*Event_SnapshotChunk)(nil),
+	}
+	file_ownship_agent_v1_agent_proto_msgTypes[134].OneofWrappers = []any{
+		(*BackupRepo_S3)(nil),
+		(*BackupRepo_LocalPath)(nil),
+		(*BackupRepo_Nfs)(nil),
+		(*BackupRepo_Smb)(nil),
+		(*BackupRepo_Pbs)(nil),
+	}
+	file_ownship_agent_v1_agent_proto_msgTypes[137].OneofWrappers = []any{
+		(*BackupSource_Volume)(nil),
+		(*BackupSource_Database)(nil),
+		(*BackupSource_Guest)(nil),
+		(*BackupSource_HostPath)(nil),
+	}
+	file_ownship_agent_v1_agent_proto_msgTypes[141].OneofWrappers = []any{
+		(*BackupJob_Init)(nil),
+		(*BackupJob_Take)(nil),
+		(*BackupJob_Copy)(nil),
+		(*BackupJob_Forget)(nil),
+		(*BackupJob_Check)(nil),
+		(*BackupJob_Restore)(nil),
+		(*BackupJob_Verify)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -13124,7 +15288,7 @@ func file_ownship_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ownship_agent_v1_agent_proto_rawDesc), len(file_ownship_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   136,
+			NumMessages:   159,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

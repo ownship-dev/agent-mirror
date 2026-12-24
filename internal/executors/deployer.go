@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ownship/agent/internal/access"
+	"github.com/ownship/agent/internal/backup"
 	"github.com/ownship/agent/internal/balancer"
 	"github.com/ownship/agent/internal/cloudflare"
 	"github.com/ownship/agent/internal/endpoint"
@@ -32,6 +33,7 @@ type Deployer struct {
 	workspacesDir string
 	waker         *Waker
 	appmon        *AppMonitor
+	backups       *backup.Manager
 	// Private ingress; nil disables it.
 	lan *lanproxy.Proxy
 	ts  *tsingress.Ingress

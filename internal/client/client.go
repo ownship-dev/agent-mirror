@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/net/websocket"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ownship/agent/internal/backup"
 	"github.com/ownship/agent/internal/config"
 	"github.com/ownship/agent/internal/executors"
 	"github.com/ownship/agent/internal/fleet"
@@ -60,6 +62,8 @@ type Client struct {
 	hw *hardware.Collector
 	// Kept across reconnects too: it remembers the last package list and the pools it may scrub.
 	fleet *fleet.Collector
+	// Set when the executor runs backups; PBS is announced only where its client is installed.
+	backupPBS *backup.PBS
 }
 
 func New(cfg config.Config, token string, exec executors.Executor, rtl *executors.RuntimeLogs, term *executors.TerminalManager, waker *executors.Waker, relay *executors.Relay, log *slog.Logger) *Client {
@@ -71,7 +75,26 @@ func New(cfg config.Config, token string, exec executors.Executor, rtl *executor
 	c.fleet.GPUs = exec.GPUs
 	c.fleet.Busy = c.router.Deploying
 	c.router.Fleet = c.fleet
+	if bh, ok := exec.(backupHoster); ok {
+		c.backupPBS = backup.NewPBS(cfg.BackupDir)
+		m := &backup.Manager{
+			Opener:    backup.NewOpener(cfg.BackupDir, cfg.ControlPlaneURL),
+			Host:      bh.BackupHost(),
+			Guests:    backup.NewGuests(),
+			PBS:       c.backupPBS,
+			BinDir:    filepath.Join(cfg.BackupDir, "bin"),
+			DenyPaths: []string{filepath.Dir(cfg.TokenPath), cfg.BackupDir},
+		}
+		bh.SetBackups(m)
+		c.router.Backup = m
+	}
 	return c
+}
+
+// backupHoster is the Deployer: it gives Backup its commands and restores Backup's hints.
+type backupHoster interface {
+	BackupHost() backup.Host
+	SetBackups(m *backup.Manager)
 }
 
 // Run keeps a stream open until ctx is cancelled, reconnecting with exponential backoff.
@@ -309,6 +332,10 @@ func (c *Client) heartbeat(ctx context.Context, emit executors.Emit) {
 func (c *Client) helloEvent(ctx context.Context) *agentv1.Event {
 	ev := hello(c.cfg, c.exec.Nodes(ctx), c.exec.Templates(ctx), c.exec.Bridges(ctx), c.exec.LanCAPEM(), c.exec.GPUs(ctx), c.exec.PveVersion(ctx), c.exec.Engines(ctx))
 	withVMs(ev.GetHello(), c.exec.VMs(ctx))
+	if c.backupPBS != nil && c.backupPBS.Available() {
+		h := ev.GetHello()
+		h.Capabilities = append(slices.Clone(h.Capabilities), backup.CapabilityPBS)
+	}
 	return ev
 }
 

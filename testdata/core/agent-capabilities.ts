@@ -32,6 +32,9 @@ export const OPTIONAL_AGENT_CAPABILITIES = [
   'access_v1',
   'host_terminal',
   'ssh_tunnel',
+  // Backup: restic jobs on any machine; PBS only where proxmox-backup-client is installed.
+  'backup_restic',
+  'backup_pbs',
 ] as const;
 
 export type AgentCapability = (typeof AGENT_CAPABILITIES)[number] | (typeof OPTIONAL_AGENT_CAPABILITIES)[number];

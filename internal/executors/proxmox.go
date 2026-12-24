@@ -1731,6 +1731,14 @@ func (o *ProxmoxLXC) VolumeWriteFileCmd(ctx context.Context, workloadID, name, f
 	return ref.cmd(ctx, "sh", "-c", "mkdir -p "+host+" && cat > "+host+"/"+fileName), nil
 }
 
+func (o *ProxmoxLXC) ScratchCmd(ctx context.Context, workloadID string, env []string, script string) (*exec.Cmd, error) {
+	ref, ok := o.guestFor(workloadID)
+	if !ok {
+		return nil, fmt.Errorf("no LXC for workload %s", workloadID)
+	}
+	return scratchCmd(ctx, o.guestEngine(ctx, workloadID, ref), lxcAppContainer, env, script)
+}
+
 func (o *ProxmoxLXC) AppExecCmd(ctx context.Context, workloadID, script string) (*exec.Cmd, error) {
 	ref, ok := o.guestFor(workloadID)
 	if !ok {

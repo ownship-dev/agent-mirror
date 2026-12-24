@@ -44,6 +44,8 @@ type Config struct {
 	LinkBridgeStatePath string
 	LanDir              string
 	TailscaleDir        string
+	// BackupDir holds the restic binary, its cache and the mount points of NFS and SMB shares.
+	BackupDir string
 }
 
 func Load() (Config, error) {
@@ -82,6 +84,13 @@ func Load() (Config, error) {
 	if engineStatePath == "" {
 		engineStatePath = filepath.Join(stateDir, "engines.json")
 	}
+	backupDir := os.Getenv("AGENT_BACKUP_DIR")
+	if backupDir == "" {
+		backupDir = filepath.Join(stateDir, "backup")
+		if os.Geteuid() == 0 {
+			backupDir = "/var/lib/ownship/backup"
+		}
+	}
 	orchestrator := os.Getenv("ORCHESTRATOR")
 	if orchestrator == "" {
 		orchestrator = "local"
@@ -91,6 +100,7 @@ func Load() (Config, error) {
 
 	return Config{
 		ControlPlaneURL:     ControlPlaneURL,
+		BackupDir:           backupDir,
 		TokenPath:           tokenPath,
 		OS:                  runtime.GOOS,
 		Arch:                runtime.GOARCH,

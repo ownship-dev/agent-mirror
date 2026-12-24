@@ -79,6 +79,9 @@ type Orchestrator interface {
 	VolumeWriteFileCmd(ctx context.Context, workloadID, volumeName, fileName string) (*exec.Cmd, error)
 	// AppExecCmd runs a fixed `sh -c` script in the app container (engine dumps/restores).
 	AppExecCmd(ctx context.Context, workloadID, script string) (*exec.Cmd, error)
+	// ScratchCmd runs a script in a throwaway, networkless copy of the app's image, where the
+	// app runs (Backup's restore tests). Its name never carries the ownship- prefix.
+	ScratchCmd(ctx context.Context, workloadID string, env []string, script string) (*exec.Cmd, error)
 	// Read-only volume browsing; relPath is pre-validated and no shell is involved.
 	VolumeListCmd(ctx context.Context, workloadID, volumeName, relPath string) (*exec.Cmd, error)
 	VolumeReadCmd(ctx context.Context, workloadID, volumeName, relPath string) (*exec.Cmd, error)

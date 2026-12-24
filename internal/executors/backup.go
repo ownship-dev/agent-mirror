@@ -270,6 +270,16 @@ func (d *Deployer) DeleteBackup(ctx context.Context, cmd *agentv1.DeleteBackup, 
 // restoreVolumesFromHints restores migration backups before the container first starts.
 func (d *Deployer) restoreVolumesFromHints(ctx context.Context, workloadID string, hints []*agentv1.RestoreHint, logLine LogFunc) error {
 	for _, hint := range hints {
+		if hint.GetSnapshotId() != "" {
+			if d.backups == nil {
+				return fmt.Errorf("this agent can't restore Backup restore points")
+			}
+			if err := d.backups.RestoreVolume(ctx, hint.GetRepo(), hint.GetSnapshotId(), workloadID, hint.GetVolumeName()); err != nil {
+				return fmt.Errorf("restore volume %s: %w", hint.GetVolumeName(), err)
+			}
+			logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "restored volume "+hint.GetVolumeName()+" from its restore point")
+			continue
+		}
 		if err := validObjectKey(hint.GetObjectKey()); err != nil {
 			return err
 		}

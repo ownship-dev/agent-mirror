@@ -502,6 +502,10 @@ func (o *LocalDocker) AppExecCmd(ctx context.Context, workloadID, script string)
 	return o.eng(ctx, workloadID).Cmd(ctx, "exec", "-i", "ownship-"+workloadID, "sh", "-c", script), nil
 }
 
+func (o *LocalDocker) ScratchCmd(ctx context.Context, workloadID string, env []string, script string) (*exec.Cmd, error) {
+	return scratchCmd(ctx, o.eng(ctx, workloadID), "ownship-"+workloadID, env, script)
+}
+
 // Volume browsing runs in a throwaway container, so symlinks resolve inside it, not on the host.
 
 func (o *LocalDocker) VolumeListCmd(ctx context.Context, workloadID, name, relPath string) (*exec.Cmd, error) {
