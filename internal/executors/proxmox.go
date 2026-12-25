@@ -19,6 +19,7 @@ import (
 
 	"github.com/ownship/agent/internal/compose"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
+	"github.com/ownship/agent/internal/linkbridge"
 )
 
 // ProxmoxConfig configures the LXC orchestrator, which runs on the Proxmox host via pct/pvesh.
@@ -40,11 +41,13 @@ type ProxmoxConfig struct {
 
 // ProxmoxLXC runs each project in its own LXC, building inside it so the host needs no Docker.
 type ProxmoxLXC struct {
-	cfg     ProxmoxConfig
-	state   *lxcState
-	vms     *vmState
-	vm      *vmGuest
-	engines *engineState
+	cfg ProxmoxConfig
+	// Links to other machines' exports; nil until EnableMeshLinks.
+	meshLinks *linkbridge.Bridge
+	state     *lxcState
+	vms       *vmState
+	vm        *vmGuest
+	engines   *engineState
 
 	// hello() calls Nodes() three times in a burst; a short TTL makes that one subprocess.
 	nodesMu    sync.Mutex
@@ -798,6 +801,9 @@ func (o *ProxmoxLXC) LxcExecArgs(ctx context.Context, workloadID string, inner [
 
 // Destroy removes the workload's LXC.
 func (o *ProxmoxLXC) Destroy(ctx context.Context, workloadID string, keepVolumes bool) error {
+	if o.meshLinks != nil {
+		o.meshLinks.DropWorkload(workloadID)
+	}
 	if !keepVolumes {
 		if err := o.destroyAside(ctx, workloadID); err != nil {
 			return err

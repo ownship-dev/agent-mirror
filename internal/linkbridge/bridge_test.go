@@ -153,3 +153,24 @@ func TestDropWorkloadClosesLinksFromAndToIt(t *testing.T) {
 	}
 	c.Close()
 }
+
+func TestBridgeReachesAPeerThroughThePrivateNetwork(t *testing.T) {
+	up := echoServer(t, "remote")
+	b := New(filepath.Join(t.TempDir(), "lb.json"), nil, allowAll)
+	defer b.Close()
+	port, err := b.Ensure(Key{Source: "127.0.0.1", From: "web", Peer: "m-b", Port: 5432})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFrom(t, port); got != "" {
+		t.Fatalf("got %q with the private network off", got)
+	}
+	var asked string
+	b.SetPeerDialer(func(_ context.Context, machine string, p uint32) (net.Conn, error) {
+		asked = fmt.Sprintf("%s:%d", machine, p)
+		return net.Dial("tcp", up)
+	})
+	if got := readFrom(t, port); got != "remote" || asked != "m-b:5432" {
+		t.Fatalf("got %q via %q", got, asked)
+	}
+}

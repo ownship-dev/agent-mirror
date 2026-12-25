@@ -116,6 +116,9 @@ func (d *Deployer) DropService(workloadID string)            { d.services.remove
 // SetInference lets model endpoints put the Inference router in front of their engine.
 func (d *Deployer) SetInference(i endpoint.Inference) { d.endpoints.SetInference(i) }
 
+// SetEdge lets endpoints be reached through Ownship's own edge.
+func (d *Deployer) SetEdge(e endpoint.Edge) { d.endpoints.SetEdge(e) }
+
 // Orchestrator is the machine's orchestrator, for apps that run workloads of their own.
 func (d *Deployer) Orchestrator() Orchestrator { return d.orch }
 
@@ -440,7 +443,7 @@ func (d *Deployer) prepareGuest(ctx context.Context, cmd *agentv1.Deploy, wl str
 func (d *Deployer) resolveLinks(ctx context.Context, cmd *agentv1.Deploy, wl string, logLine LogFunc) []*agentv1.EnvEntry {
 	env := cmd.GetEnv()
 	for _, link := range cmd.GetLinks() {
-		addr, err := d.orch.LinkAddr(ctx, wl, link.GetTargetWorkloadId(), cmd.GetContainerEngine(), link.GetTargetPort())
+		addr, err := d.linkAddr(ctx, wl, cmd.GetContainerEngine(), link)
 		if err != nil {
 			logLine(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "link "+link.GetEnvKey()+" skipped: "+err.Error())
 			continue
@@ -448,6 +451,18 @@ func (d *Deployer) resolveLinks(ctx context.Context, cmd *agentv1.Deploy, wl str
 		env = append(env, &agentv1.EnvEntry{Key: link.GetEnvKey(), Value: addr})
 	}
 	return env
+}
+
+// linkAddr takes the private network for a target on another machine.
+func (d *Deployer) linkAddr(ctx context.Context, wl string, engine EngineKind, link *agentv1.ProjectLink) (string, error) {
+	if imp := link.GetRemote(); imp != nil {
+		rl, ok := d.orch.(RemoteLinker)
+		if !ok {
+			return "", fmt.Errorf("this machine can't reach other machines")
+		}
+		return rl.RemoteLinkAddr(ctx, wl, engine, imp)
+	}
+	return d.orch.LinkAddr(ctx, wl, link.GetTargetWorkloadId(), engine, link.GetTargetPort())
 }
 
 func (d *Deployer) buildRunSpec(cmd *agentv1.Deploy, wl, image string, env []*agentv1.EnvEntry, repoBuild bool, logLine LogFunc) RunSpec {

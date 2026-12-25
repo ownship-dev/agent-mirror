@@ -18,12 +18,14 @@ import (
 
 	"github.com/ownship/agent/internal/backup"
 	"github.com/ownship/agent/internal/config"
+	"github.com/ownship/agent/internal/edge"
 	"github.com/ownship/agent/internal/endpoint"
 	"github.com/ownship/agent/internal/executors"
 	"github.com/ownship/agent/internal/fleet"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
 	"github.com/ownship/agent/internal/hardware"
 	"github.com/ownship/agent/internal/inference"
+	"github.com/ownship/agent/internal/mesh"
 	"github.com/ownship/agent/internal/router"
 	"github.com/ownship/agent/internal/terraform"
 	"github.com/ownship/agent/internal/uninstall"
@@ -68,6 +70,9 @@ type Client struct {
 	backupPBS *backup.PBS
 	// Set when the executor can run models.
 	inference *inference.Fronts
+	// The private network; nil when the orchestrator has no way to link to it.
+	mesh *mesh.Mesh
+	edge *edge.Server
 }
 
 func New(cfg config.Config, token string, exec executors.Executor, rtl *executors.RuntimeLogs, term *executors.TerminalManager, waker *executors.Waker, relay *executors.Relay, log *slog.Logger) *Client {
@@ -102,7 +107,31 @@ func New(cfg config.Config, token string, exec executors.Executor, rtl *executor
 		ih.SetInference(c.inference)
 		c.router.Inference = c.inference
 	}
+	if oh, ok := exec.(interface{ Orchestrator() executors.Orchestrator }); ok {
+		c.mesh = newMesh(cfg, oh.Orchestrator(), log)
+	}
+	if eh, ok := exec.(interface{ SetEdge(endpoint.Edge) }); ok {
+		c.edge = edge.Open(filepath.Dir(cfg.ServiceStatePath))
+		eh.SetEdge(c.edge)
+	}
 	return c
+}
+
+func newMesh(cfg config.Config, orch executors.Orchestrator, log *slog.Logger) *mesh.Mesh {
+	rl, ok := orch.(executors.RemoteLinker)
+	if !ok {
+		return nil
+	}
+	dir := filepath.Dir(cfg.ServiceStatePath)
+	m, err := mesh.New(mesh.Config{StateDir: dir, Log: log, DialWorkload: orch.DialAddr})
+	if err != nil {
+		log.Warn("private network disabled", "err", err)
+		return nil
+	}
+	if err := rl.EnableMeshLinks(filepath.Join(dir, "mesh-links.json"), m.Dial); err != nil {
+		log.Warn("some links to other machines did not reopen", "err", err)
+	}
+	return m
 }
 
 // inferenceHoster is the Deployer: its orchestrator runs models and its endpoints front them.
@@ -207,6 +236,13 @@ func (c *Client) session(ctx context.Context) error {
 	c.term.SetEmit(emit)
 	c.waker.SetEmit(emit)
 	c.relay.SetEmit(emit)
+	if c.mesh != nil {
+		c.mesh.SetEmit(emit)
+		go c.mesh.Loop(ctx)
+	}
+	if c.edge != nil {
+		c.edge.SetEmit(edge.Emit(emit))
+	}
 
 	// Enqueued first, so Hello is sent first.
 	_ = emit(c.helloEvent(ctx))
@@ -252,6 +288,28 @@ func (c *Client) session(ctx context.Context) error {
 		// Relay frames are live-only too, and their order is the byte order.
 		if rr := cmd.GetRelayRequest(); rr != nil {
 			c.relay.Handle(ctx, rr)
+			continue
+		}
+		// Edge frames are live-only, and their order is the byte order.
+		if es := cmd.GetEdgeStream(); es != nil {
+			if c.edge != nil {
+				c.edge.Handle(ctx, es)
+			}
+			continue
+		}
+		// Mesh frames are live-only and fire-and-forget, like the packets they carry.
+		if mp := cmd.GetMeshPacket(); mp != nil {
+			if c.mesh != nil {
+				c.mesh.HandlePacket(mp.GetMachineId(), mp.GetData())
+			}
+			continue
+		}
+		if mu := cmd.GetMeshUpdate(); mu != nil {
+			if c.mesh != nil {
+				if err := c.mesh.Apply(mu); err != nil {
+					c.log.Warn("private network update failed", "err", err)
+				}
+			}
 			continue
 		}
 		// Re-send state and Hello, e.g. so a newly downloaded template shows up.
@@ -362,6 +420,14 @@ func (c *Client) helloEvent(ctx context.Context) *agentv1.Event {
 	if c.backupPBS != nil && c.backupPBS.Available() {
 		h := ev.GetHello()
 		h.Capabilities = append(slices.Clone(h.Capabilities), backup.CapabilityPBS)
+	}
+	if c.mesh != nil {
+		h := ev.GetHello()
+		h.Capabilities = append(slices.Clone(h.Capabilities), mesh.Capability)
+	}
+	if c.edge != nil {
+		h := ev.GetHello()
+		h.Capabilities = append(slices.Clone(h.Capabilities), edge.Capability)
 	}
 	return ev
 }

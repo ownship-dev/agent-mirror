@@ -64,7 +64,15 @@ type Log func(stream agentv1.LogStream, msg string)
 // Phase reports a step; an error aborts the apply (the deploy was cancelled).
 type Phase func(msg string) error
 
+// Edge carries Ownship edge streams to an endpoint; Set replaces a key's route.
+type Edge interface {
+	Set(key, endpointID, httpTarget, tcp, udp string) error
+	Drop(key string)
+	Has(key string) bool
+}
+
 type Manager struct {
+	edge   Edge
 	cf     Cloudflare
 	lan    LAN
 	ts     Tailnet
@@ -77,6 +85,9 @@ type Manager struct {
 
 // SetInference enables model endpoints; without it one is refused rather than exposed without keys.
 func (m *Manager) SetInference(i Inference) { m.infer = i }
+
+// SetEdge enables Ownship's edge; without it an edge endpoint is refused.
+func (m *Manager) SetEdge(e Edge) { m.edge = e }
 
 // SetGuards enables Access; without it a protected endpoint is refused rather than exposed open.
 func (m *Manager) SetGuards(g Guards) { m.guards = g }
@@ -110,9 +121,11 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 	cf := spec.GetCloudflare()
 	hostnames := RoutableHostnames(cf)
 	lanHosts := spec.GetLan().GetHostnames()
+	edgeHosts := spec.GetEdge().GetHostnames()
 	routeTarget := direct
-	if spec.GetWake() && len(hostnames)+len(lanHosts) > 0 {
-		if err := m.waker.Register(key, append(append([]string{}, hostnames...), lanHosts...), direct, health); err != nil {
+	if spec.GetWake() && len(hostnames)+len(lanHosts)+len(edgeHosts) > 0 {
+		woken := append(append(append([]string{}, hostnames...), lanHosts...), edgeHosts...)
+		if err := m.waker.Register(key, woken, direct, health); err != nil {
 			log(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "wake-on-request disabled: "+err.Error())
 		} else {
 			routeTarget = m.waker.URL()
@@ -156,6 +169,13 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 		if cf.GetHostname() != "" {
 			res.URL = "https://" + cf.GetHostname()
 		}
+	}
+	edgeURL, err := m.applyEdge(key, spec, routeTarget, direct, log)
+	if err != nil {
+		return Result{}, err
+	}
+	if edgeURL != "" && cf.GetHostname() == "" {
+		res.URL = edgeURL
 	}
 	privateURL, lanCA, err := m.applyPrivate(ctx, key, spec, tsTarget, routeTarget, log, phase)
 	if err != nil {
@@ -224,6 +244,57 @@ func (m *Manager) guard(key string, spec *agentv1.EndpointSpec, routeTarget, dir
 		m.guards.Drop(key + TailnetGuardSuffix)
 	}
 	return front, tsTarget, nil
+}
+
+// applyEdge lets Ownship's edge reach the endpoint: HTTP through the same front as a tunnel route,
+// raw ports straight to the workload.
+func (m *Manager) applyEdge(key string, spec *agentv1.EndpointSpec, routeTarget, direct string, log Log) (string, error) {
+	e := spec.GetEdge()
+	if e == nil || (len(e.GetHostnames()) == 0 && e.GetTcpPort() == 0 && e.GetUdpPort() == 0) {
+		if m.edge != nil && m.edge.Has(key) {
+			m.edge.Drop(key)
+			log(agentv1.LogStream_LOG_STREAM_SYSTEM, "removed from the Ownship edge")
+		}
+		return "", nil
+	}
+	if m.edge == nil {
+		return "", errors.New("this endpoint is on the Ownship edge, which this agent cannot serve; update the agent")
+	}
+	if spec.GetId() == "" {
+		return "", errors.New("an edge endpoint needs its id")
+	}
+	httpTarget := ""
+	if len(e.GetHostnames()) > 0 {
+		httpTarget = routeTarget
+	}
+	port := e.GetTargetPort()
+	if port == 0 {
+		port = portOf(direct)
+	}
+	tcp, udp := "", ""
+	if e.GetTcpPort() != 0 {
+		tcp = edgeHostPort(direct, port)
+	}
+	if e.GetUdpPort() != 0 {
+		udp = edgeHostPort(direct, port)
+	}
+	if err := m.edge.Set(key, spec.GetId(), httpTarget, tcp, udp); err != nil {
+		return "", fmt.Errorf("edge route: %w", err)
+	}
+	url := ""
+	for _, h := range e.GetHostnames() {
+		log(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, "Ownship edge https://"+h+" -> "+routeTarget)
+		if url == "" {
+			url = "https://" + h
+		}
+	}
+	if tcp != "" {
+		log(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, fmt.Sprintf("Ownship edge TCP port %d -> %s", e.GetTcpPort(), tcp))
+	}
+	if udp != "" {
+		log(agentv1.LogStream_LOG_STREAM_SYSTEM_OK, fmt.Sprintf("Ownship edge UDP port %d -> %s", e.GetUdpPort(), udp))
+	}
+	return url, nil
 }
 
 // applyPrivate serves on the LAN or tailnet and removes whichever is no longer wanted.
@@ -303,6 +374,9 @@ func (m *Manager) Remove(ctx context.Context, key string, last *agentv1.Endpoint
 		}
 	}
 	m.waker.Unregister(key)
+	if m.edge != nil {
+		m.edge.Drop(key)
+	}
 	if m.infer != nil {
 		m.infer.Drop(key)
 	}

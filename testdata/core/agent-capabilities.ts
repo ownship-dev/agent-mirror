@@ -37,6 +37,10 @@ export const OPTIONAL_AGENT_CAPABILITIES = [
   'backup_pbs',
   // Inference: model runs, the OpenAI-compatible router and GPU memory reports.
   'inference',
+  // Harbor's private network between machines.
+  'mesh_v1',
+  // Harbor's own public edge: EdgeStreams and EndpointSpec.edge.
+  'edge_v1',
 ] as const;
 
 export type AgentCapability = (typeof AGENT_CAPABILITIES)[number] | (typeof OPTIONAL_AGENT_CAPABILITIES)[number];

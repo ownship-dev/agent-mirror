@@ -44,29 +44,35 @@ func (o *LocalDocker) LinkAddr(ctx context.Context, sourceWorkloadID, target str
 	if o.bridge == nil {
 		return "", fmt.Errorf("the link from %s to %s crosses engines and the link bridge is off", sourceWorkloadID, target)
 	}
-	srcEng, ok := o.state.Engine(src)
-	if !ok {
-		return "", fmt.Errorf("%s is not available on this host", o.state.byKind(src).Name())
-	}
-	var listen, advertise string
-	if srcEng.Rootless {
-		ip, err := hostPrimaryIP()
-		if err != nil {
-			return "", fmt.Errorf("link bridge: %w", err)
-		}
-		listen, advertise = ip, rootlessLinkHost
-	} else {
-		gw, err := o.gatewayFor(ctx, srcEng)
-		if err != nil {
-			return "", fmt.Errorf("link bridge: %w", err)
-		}
-		listen, advertise = gw, gw
+	listen, advertise, err := o.bridgeListen(ctx, src)
+	if err != nil {
+		return "", err
 	}
 	p, err := o.bridge.Ensure(linkbridge.Key{Source: listen, From: sourceWorkloadID, Target: target, Port: port})
 	if err != nil {
 		return "", fmt.Errorf("link bridge: %w", err)
 	}
 	return fmt.Sprintf("http://%s:%d", advertise, p), nil
+}
+
+// bridgeListen is where the source engine's containers reach the host, and the name they use for it.
+func (o *LocalDocker) bridgeListen(ctx context.Context, src EngineKind) (string, string, error) {
+	srcEng, ok := o.state.Engine(src)
+	if !ok {
+		return "", "", fmt.Errorf("%s is not available on this host", o.state.byKind(src).Name())
+	}
+	if srcEng.Rootless {
+		ip, err := hostPrimaryIP()
+		if err != nil {
+			return "", "", fmt.Errorf("link bridge: %w", err)
+		}
+		return ip, rootlessLinkHost, nil
+	}
+	gw, err := o.gatewayFor(ctx, srcEng)
+	if err != nil {
+		return "", "", fmt.Errorf("link bridge: %w", err)
+	}
+	return gw, gw, nil
 }
 
 // gatewayFor is the host side of the engine's link network.
