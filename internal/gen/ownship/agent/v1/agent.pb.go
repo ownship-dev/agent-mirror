@@ -1460,7 +1460,9 @@ type FleetApplyUpdates struct {
 	// Only the packages the package manager marks as security updates.
 	SecurityOnly bool `protobuf:"varint,2,opt,name=security_only,json=securityOnly,proto3" json:"security_only,omitempty"`
 	// Reboot afterwards, after a 60 s warning, and only if the host says it needs one.
-	Reboot        bool `protobuf:"varint,3,opt,name=reboot,proto3" json:"reboot,omitempty"`
+	Reboot bool `protobuf:"varint,3,opt,name=reboot,proto3" json:"reboot,omitempty"`
+	// When set, only these pending packages are upgraded; needs the fleet_packages capability.
+	Packages      []string `protobuf:"bytes,4,rep,name=packages,proto3" json:"packages,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1514,6 +1516,13 @@ func (x *FleetApplyUpdates) GetReboot() bool {
 		return x.Reboot
 	}
 	return false
+}
+
+func (x *FleetApplyUpdates) GetPackages() []string {
+	if x != nil {
+		return x.Packages
+	}
+	return nil
 }
 
 // Starts a scrub of one pool the agent reported; answered by a FleetRunResult.
@@ -15905,11 +15914,12 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\vedge_stream\x18: \x01(\v2\x1c.ownship.agent.v1.EdgeStreamH\x00R\n" +
 	"edgeStreamB\t\n" +
 	"\apayloadJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0f\"\v\n" +
-	"\tFleetScan\"g\n" +
+	"\tFleetScan\"\x83\x01\n" +
 	"\x11FleetApplyUpdates\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12#\n" +
 	"\rsecurity_only\x18\x02 \x01(\bR\fsecurityOnly\x12\x16\n" +
-	"\x06reboot\x18\x03 \x01(\bR\x06reboot\"5\n" +
+	"\x06reboot\x18\x03 \x01(\bR\x06reboot\x12\x1a\n" +
+	"\bpackages\x18\x04 \x03(\tR\bpackages\"5\n" +
 	"\bZfsScrub\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x12\n" +
 	"\x04pool\x18\x02 \x01(\tR\x04pool\"I\n" +

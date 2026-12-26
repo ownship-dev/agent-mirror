@@ -549,7 +549,7 @@ func hello(cfg config.Config, nodes []*agentv1.NodeInfo, templates []string, bri
 				Gpus:           gpus,
 				ProxmoxVersion: pveVersion,
 				Engines:        engines,
-				Capabilities:   append(slices.Clone(router.Capabilities), fleet.Capability),
+				Capabilities:   append(slices.Clone(router.Capabilities), fleet.Capability, fleet.PackagesCapability),
 				InstanceId:     instanceID,
 				// Older control planes still read it.
 				DockerVersion: dockerVersion,

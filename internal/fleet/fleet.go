@@ -20,6 +20,9 @@ import (
 // Capability matches 'fleet_v1' in @ownship/core: this agent reports Fleet facts and takes Fleet commands.
 const Capability = "fleet_v1"
 
+// PackagesCapability matches 'fleet_packages': FleetApplyUpdates.packages limits a run to those packages.
+const PackagesCapability = "fleet_packages"
+
 const (
 	InventoryInterval = 6 * time.Hour
 	UpdatesInterval   = 6 * time.Hour

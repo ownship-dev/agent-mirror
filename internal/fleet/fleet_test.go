@@ -266,6 +266,21 @@ func TestApplySecurityOnlyUpgradesJustTheSecurityPackages(t *testing.T) {
 	}
 }
 
+func TestApplyNamedPackagesUpgradesOnlyPendingOnesInTheList(t *testing.T) {
+	h := &fakeHost{tools: map[string]bool{"apt-get": true}, out: map[string]string{"apt list --upgradable": aptList}, fail: map[string]error{}}
+	ev := &events{}
+	h.collector().Apply(context.Background(), &agentv1.FleetApplyUpdates{RunId: "r1", Packages: []string{"openssl", "not-pending", "bad;name"}}, ev.emit)
+	if !h.didRun("apt-get install --only-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold openssl") {
+		t.Fatalf("ran: %v", h.ran)
+	}
+	if h.didRun("apt-get dist-upgrade") || h.didRun("not-pending") || h.didRun("bad;name") {
+		t.Fatalf("ran more than asked: %v", h.ran)
+	}
+	if !ev.result(t).GetOk() {
+		t.Fatal("run failed")
+	}
+}
+
 func TestApplyAllRebootsOnlyWhenAskedAndNeeded(t *testing.T) {
 	h := &fakeHost{tools: map[string]bool{"apt-get": true}, out: map[string]string{"apt list --upgradable": aptList}, fail: map[string]error{}, files: map[string]bool{}}
 	c := h.collector()

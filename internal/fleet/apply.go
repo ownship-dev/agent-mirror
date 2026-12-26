@@ -29,6 +29,8 @@ var aptEnv = []string{"DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a"}
 var debPackage = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?$`)
 
 // A pool name as zpool allows it; checked against the reported pools as well.
+var rpmPackage = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_+.-]*$`)
+
 var poolName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*$`)
 
 // streamFunc runs a command writing stdout and stderr to w; tests replace it.
@@ -82,9 +84,9 @@ func (c *Collector) Apply(ctx context.Context, req *agentv1.FleetApplyUpdates, e
 	var err error
 	switch {
 	case c.look("apt-get"):
-		before, after, err = c.applyApt(ctx, req.GetSecurityOnly(), step)
+		before, after, err = c.applyApt(ctx, req.GetSecurityOnly(), req.GetPackages(), step)
 	case c.look("dnf"):
-		before, after, err = c.applyDnf(ctx, req.GetSecurityOnly(), step)
+		before, after, err = c.applyDnf(ctx, req.GetSecurityOnly(), req.GetPackages(), step)
 	default:
 		err = errors.New("this host has neither apt nor dnf")
 	}
@@ -113,7 +115,7 @@ func (c *Collector) Apply(ctx context.Context, req *agentv1.FleetApplyUpdates, e
 	}
 }
 
-func (c *Collector) applyApt(ctx context.Context, securityOnly bool, step func([]string, string, ...string) error) (int, int, error) {
+func (c *Collector) applyApt(ctx context.Context, securityOnly bool, only []string, step func([]string, string, ...string) error) (int, int, error) {
 	if err := step(aptEnv, "apt-get", "update"); err != nil {
 		return 0, 0, err
 	}
@@ -123,10 +125,11 @@ func (c *Collector) applyApt(ctx context.Context, securityOnly bool, step func([
 	}
 	before := len(pending)
 	confold := []string{"-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
-	if securityOnly {
+	if securityOnly || len(only) > 0 {
+		want := wanted(only)
 		var names []string
 		for _, p := range pending {
-			if p.Security && debPackage.MatchString(p.Name) {
+			if (!securityOnly || p.Security) && (want == nil || want[p.Name]) && debPackage.MatchString(p.Name) {
 				names = append(names, p.Name)
 			}
 		}
@@ -146,7 +149,7 @@ func (c *Collector) applyApt(ctx context.Context, securityOnly bool, step func([
 	return before, after, err
 }
 
-func (c *Collector) applyDnf(ctx context.Context, securityOnly bool, step func([]string, string, ...string) error) (int, int, error) {
+func (c *Collector) applyDnf(ctx context.Context, securityOnly bool, only []string, step func([]string, string, ...string) error) (int, int, error) {
 	pending, err := c.dnfPending(ctx)
 	if err != nil {
 		return 0, 0, err
@@ -155,12 +158,37 @@ func (c *Collector) applyDnf(ctx context.Context, securityOnly bool, step func([
 	if securityOnly {
 		args = append(args, "--security")
 	}
+	// Named packages are taken only from what is pending, so nothing outside the list can be installed.
+	if want := wanted(only); want != nil {
+		var names []string
+		for _, p := range pending {
+			if want[p.Name] && rpmPackage.MatchString(p.Name) {
+				names = append(names, p.Name)
+			}
+		}
+		if len(names) == 0 {
+			return len(pending), len(pending), nil
+		}
+		args = append(append(args, "--"), names...)
+	}
 	err = step(nil, "dnf", args...)
 	after := len(pending)
 	if left, lerr := c.dnfPending(ctx); lerr == nil {
 		after = len(left)
 	}
 	return len(pending), after, err
+}
+
+// The packages a run is limited to, or nil for every pending package.
+func wanted(only []string) map[string]bool {
+	if len(only) == 0 {
+		return nil
+	}
+	m := make(map[string]bool, len(only))
+	for _, n := range only {
+		m[n] = true
+	}
+	return m
 }
 
 func (c *Collector) needsReboot(ctx context.Context) bool {
