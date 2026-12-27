@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -714,6 +715,10 @@ func (d *Deployer) Destroy(ctx context.Context, cmd *agentv1.Destroy, emit Emit)
 	d.services.remove(wl)
 	d.bal.RemoveLocal(wl)
 	d.bal.Remove(wl)
+	// Its routes (tunnel, edge, login) leave with it; a failure is logged and the record forgotten anyway.
+	if err := d.endpoints.Remove(ctx, wl, nil); err != nil {
+		log.Printf("destroy %s: endpoint routes: %v", wl, err)
+	}
 	d.endpoints.Forget(wl)
 	if d.lan != nil {
 		_ = d.lan.Drop(wl)
