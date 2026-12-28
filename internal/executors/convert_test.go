@@ -25,6 +25,7 @@ case "$1" in
       *" tar xzf - "*) cat >> "$FAKE_PCT_LOG" ;;
       *"ip -4 -o addr show eth0"*) echo "2: eth0    inet 10.0.0.9/24 brd 10.0.0.255" ;;
     esac ;;
+  config) [ -n "$FAKE_PCT_CONFIG" ] && printf '%s\n' "$FAKE_PCT_CONFIG" ;;
   status)
     if [ -e "$FAKE_PCT_LOG.stopped.$2" ]; then echo "status: stopped"; else echo "status: running"; fi ;;
   shutdown|stop) : > "$FAKE_PCT_LOG.stopped.$2" ;;

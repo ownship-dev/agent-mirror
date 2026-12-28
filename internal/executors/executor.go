@@ -62,7 +62,9 @@ type Executor interface {
 type VMReport struct {
 	Capable bool
 	// Convert is a host that can move workloads between an LXC and a VM.
-	Convert       bool
+	Convert bool
+	// DiskSize: guests are created at Resources.disk_gb and grown to it on redeploy.
+	DiskSize      bool
 	BlockedReason string
 	Images        []*agentv1.VmImage
 	// DirError says why VM_IMAGE_DIR was skipped; VMs still work from the catalogue.

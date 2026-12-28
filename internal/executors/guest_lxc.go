@@ -71,7 +71,33 @@ func (lxcGuest) Resize(ctx context.Context, vmid string, res *agentv1.Resources)
 			return false, fmt.Errorf("size lxc: %s", strings.TrimSpace(string(out)))
 		}
 	}
-	return false, nil
+	return false, growLXCDisk(ctx, vmid, int(res.GetDiskGb()))
+}
+
+// growLXCDisk grows the rootfs live to want GB; Proxmox can't shrink, so a smaller size is left.
+func growLXCDisk(ctx context.Context, vmid string, want int) error {
+	if want <= 0 {
+		return nil
+	}
+	cfg, err := pct(ctx, "config", vmid).Output()
+	if err != nil {
+		return nil
+	}
+	if have, ok := diskSizeGB(parseQMConfig(string(cfg))["rootfs"]); !ok || have >= want {
+		return nil
+	}
+	if out, err := pct(ctx, "resize", vmid, "rootfs", strconv.Itoa(want)+"G").CombinedOutput(); err != nil {
+		return fmt.Errorf("grow lxc disk: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// guestDiskGB is the disk a guest is created or grown to: the one asked for, else the agent's default.
+func guestDiskGB(res *agentv1.Resources, fallback int) int {
+	if d := int(res.GetDiskGb()); d > 0 {
+		return d
+	}
+	return fallback
 }
 
 // SetNetwork changes net0/nameserver, keeping the MAC so a DHCP lease (and the IP) survives;

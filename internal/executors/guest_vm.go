@@ -397,15 +397,14 @@ func (g *vmGuest) Resize(ctx context.Context, vmid string, res *agentv1.Resource
 			return false, qmErr("size vm", out, err)
 		}
 	}
-	if err := g.growDisk(ctx, vmid, cur["scsi0"]); err != nil {
+	if err := g.growDisk(ctx, vmid, cur["scsi0"], guestDiskGB(res, g.o.cfg.RootfsGB)); err != nil {
 		return false, err
 	}
 	return changed, nil
 }
 
-// growDisk grows scsi0 to the configured size; Proxmox can't shrink, so a smaller size is left.
-func (g *vmGuest) growDisk(ctx context.Context, vmid, scsi0 string) error {
-	want := g.o.cfg.RootfsGB
+// growDisk grows scsi0 to want GB; Proxmox can't shrink, so a smaller size is left.
+func (g *vmGuest) growDisk(ctx context.Context, vmid, scsi0 string, want int) error {
 	if want <= 0 {
 		return nil
 	}
@@ -527,7 +526,7 @@ func (g *vmGuest) configure(ctx context.Context, req createReq) error {
 	if err != nil {
 		return err
 	}
-	return g.growDisk(ctx, req.Vmid, parseQMConfig(cfg)["scsi0"])
+	return g.growDisk(ctx, req.Vmid, parseQMConfig(cfg)["scsi0"], req.RootfsGB)
 }
 
 // Destroy removes the VM only when it is provably an Ownship VM; otherwise only the caller's

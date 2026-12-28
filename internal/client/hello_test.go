@@ -63,6 +63,20 @@ func TestHelloAnnouncesConvertApartFromVMs(t *testing.T) {
 	}
 }
 
+// Only a Proxmox host sizes a guest's disk; Docker has no disk per project.
+func TestHelloAnnouncesDiskSizeOnProxmoxOnly(t *testing.T) {
+	pve := hello(config.Config{}, nil, nil, nil, "", nil, "", nil).GetHello()
+	withVMs(pve, executors.VMReport{DiskSize: true})
+	if !slices.Contains(pve.GetCapabilities(), DiskSizeCapability) {
+		t.Fatalf("capabilities %v", pve.GetCapabilities())
+	}
+	docker := hello(config.Config{}, nil, nil, nil, "", nil, "", nil).GetHello()
+	withVMs(docker, executors.VMReport{})
+	if slices.Contains(docker.GetCapabilities(), DiskSizeCapability) {
+		t.Fatal("a Docker host must not announce disk_size")
+	}
+}
+
 // The gateway tells a restart from a reconnect by this id: a restart lost every deploy in flight.
 func TestHelloCarriesAStableInstanceID(t *testing.T) {
 	a := hello(config.Config{}, nil, nil, nil, "", nil, "", nil).GetHello().GetInstanceId()

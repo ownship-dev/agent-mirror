@@ -444,6 +444,9 @@ func withVMs(h *agentv1.Hello, vm executors.VMReport) {
 	if vm.Convert {
 		h.Capabilities = append(slices.Clone(h.Capabilities), GuestConvertCapability)
 	}
+	if vm.DiskSize {
+		h.Capabilities = append(slices.Clone(h.Capabilities), DiskSizeCapability)
+	}
 }
 
 // VMImageFetchCapability matches VM_IMAGE_FETCH_CAPABILITY in @ownship/core: this agent fetches
@@ -520,6 +523,9 @@ func vmImageStatus(id, state string, done, total int64, err error) *agentv1.Even
 
 // GuestConvertCapability matches GUEST_CONVERT_CAPABILITY in @ownship/core.
 const GuestConvertCapability = "guest_convert"
+
+// DiskSizeCapability matches DISK_SIZE_CAPABILITY in @ownship/core.
+const DiskSizeCapability = "disk_size"
 
 // instanceID is fixed for the life of this process, so the gateway can tell a restart from a reconnect.
 var instanceID = func() string {

@@ -106,7 +106,7 @@ func (o *ProxmoxLXC) buildReadyVM(ctx context.Context, img vmImageFile, eng Engi
 		return fail(qmErr("configure", out, err))
 	}
 	if cfg, err := o.vm.Config(ctx, vmid); err == nil {
-		if err := o.vm.growDisk(ctx, vmid, parseQMConfig(cfg)["scsi0"]); err != nil {
+		if err := o.vm.growDisk(ctx, vmid, parseQMConfig(cfg)["scsi0"], o.cfg.RootfsGB); err != nil {
 			return fail(err)
 		}
 	}

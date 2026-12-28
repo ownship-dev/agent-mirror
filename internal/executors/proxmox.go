@@ -1201,7 +1201,7 @@ func (o *ProxmoxLXC) createVM(ctx context.Context, spec RunSpec) (guestRef, erro
 	req := createReq{WorkloadID: spec.WorkloadID, Hostname: lxcHostname(spec.Hostname, spec.WorkloadID),
 		Cores: "1", MemoryMB: strconv.Itoa(vmDefaultMemoryMB),
 		Net:     netSpec{Bridge: o.cfg.Bridge, Network: spec.Network},
-		Storage: o.cfg.Storage, RootfsGB: o.cfg.RootfsGB,
+		Storage: o.cfg.Storage, RootfsGB: guestDiskGB(spec.Resources, o.cfg.RootfsGB),
 		VMImage: spec.VmImage, BaseVmid: base, AuthorizedKey: authorized, LogLine: spec.LogLine,
 		Ready: ready, Linked: ready && linkedCloneOK(ctx, o.cfg.Storage)}
 	if v := spec.Resources.GetVcpu(); v > 0 {
@@ -1338,7 +1338,7 @@ func (o *ProxmoxLXC) createLXC(ctx context.Context, workloadID, baseTemplate, te
 	}
 	req.BaseVolid = baseTemplate
 	req.Net = netSpec{Bridge: o.cfg.Bridge, Network: network}
-	req.Storage, req.RootfsGB = o.cfg.Storage, o.cfg.RootfsGB
+	req.Storage, req.RootfsGB = o.cfg.Storage, guestDiskGB(res, o.cfg.RootfsGB)
 	key := readyKey(GuestLXC, baseTemplate, eng)
 	// The template being built installs what this deploy would install again, so wait for it.
 	if _, ok := o.readyFor(ctx, key, GuestLXC, baseTemplate); !ok && o.readyLocks.busy(key) {

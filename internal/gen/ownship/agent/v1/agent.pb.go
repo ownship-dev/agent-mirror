@@ -10984,7 +10984,9 @@ type Resources struct {
 	Vcpu     uint32                 `protobuf:"varint,2,opt,name=vcpu,proto3" json:"vcpu,omitempty"`
 	// Hand the host's GPU(s) to the workload (NVIDIA via the container toolkit,
 	// Intel/AMD via /dev/dri and /dev/kfd).
-	Gpu           bool `protobuf:"varint,3,opt,name=gpu,proto3" json:"gpu,omitempty"`
+	Gpu bool `protobuf:"varint,3,opt,name=gpu,proto3" json:"gpu,omitempty"`
+	// Proxmox guest disk in GB: the size at creation, grown on redeploy, never shrunk. 0 is the agent's default.
+	DiskGb        uint32 `protobuf:"varint,4,opt,name=disk_gb,json=diskGb,proto3" json:"disk_gb,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11038,6 +11040,13 @@ func (x *Resources) GetGpu() bool {
 		return x.Gpu
 	}
 	return false
+}
+
+func (x *Resources) GetDiskGb() uint32 {
+	if x != nil {
+		return x.DiskGb
+	}
+	return 0
 }
 
 type BuildConfig struct {
@@ -16777,11 +16786,12 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"commit_sha\x18\x04 \x01(\tR\tcommitSha\x12&\n" +
 	"\x0fssh_private_key\x18\x05 \x01(\tR\rsshPrivateKey\x12&\n" +
-	"\x0fssh_known_hosts\x18\x06 \x01(\tR\rsshKnownHosts\"N\n" +
+	"\x0fssh_known_hosts\x18\x06 \x01(\tR\rsshKnownHosts\"g\n" +
 	"\tResources\x12\x1b\n" +
 	"\tmemory_mb\x18\x01 \x01(\rR\bmemoryMb\x12\x12\n" +
 	"\x04vcpu\x18\x02 \x01(\rR\x04vcpu\x12\x10\n" +
-	"\x03gpu\x18\x03 \x01(\bR\x03gpu\">\n" +
+	"\x03gpu\x18\x03 \x01(\bR\x03gpu\x12\x17\n" +
+	"\adisk_gb\x18\x04 \x01(\rR\x06diskGb\">\n" +
 	"\vBuildConfig\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.ownship.agent.v1.BuildTypeR\x04type\"?\n" +
 	"\rRuntimeConfig\x12\x12\n" +

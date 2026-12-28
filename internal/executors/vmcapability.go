@@ -45,7 +45,7 @@ func (o *ProxmoxLXC) VMReport(ctx context.Context) VMReport {
 	for _, f := range files {
 		images = append(images, f.Info)
 	}
-	r := VMReport{Capable: reason == "", Convert: true, BlockedReason: reason, Images: images}
+	r := VMReport{Capable: reason == "", Convert: true, DiskSize: true, BlockedReason: reason, Images: images}
 	if dirErr != nil {
 		r.DirError = fmt.Sprintf("The VM image directory can't be used: %v.", dirErr)
 	}
