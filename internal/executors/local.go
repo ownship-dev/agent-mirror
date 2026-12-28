@@ -390,7 +390,7 @@ func (o *LocalDocker) runCompose(ctx context.Context, eng *Engine, spec RunSpec,
 	spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "starting compose project")
 	up := eng.ComposeCmd(ctx, composeUpArgs(spec.WorkloadID, composePath, projectDir)[1:]...)
 	up.Dir = work
-	if err := runStreamingCmd(up, spec.LogLine); err != nil {
+	if err := runStreamingCmd(up, composeLog(spec.LogLine)); err != nil {
 		return Target{}, fmt.Errorf("docker compose up: %w", err)
 	}
 	out, err := eng.Cmd(ctx, "inspect", "--format", "{{.Id}}", name).Output()

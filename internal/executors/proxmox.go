@@ -487,7 +487,7 @@ func (o *ProxmoxLXC) runComposeInLXC(ctx context.Context, eng *Engine, ref guest
 	}
 	spec.LogLine(agentv1.LogStream_LOG_STREAM_SYSTEM, "starting compose project in "+ref.label())
 	up := eng.ComposeCmd(ctx, composeUpArgs(spec.WorkloadID, composePath, projectDir)[1:]...)
-	if err := runStreamingCmd(up, spec.LogLine); err != nil {
+	if err := runStreamingCmd(up, composeLog(spec.LogLine)); err != nil {
 		return Target{}, fmt.Errorf("docker compose up in lxc: %w", err)
 	}
 	ip, err := ref.g.IP(ctx, ref.vmid)
