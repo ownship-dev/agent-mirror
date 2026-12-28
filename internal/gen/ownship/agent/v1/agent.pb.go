@@ -10517,7 +10517,9 @@ type Failure struct {
 	Message      string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	Retryable    bool                   `protobuf:"varint,4,opt,name=retryable,proto3" json:"retryable,omitempty"`
 	// Set when an extra replica failed; deployment_id is then empty.
-	ReplicaId     string `protobuf:"bytes,5,opt,name=replica_id,json=replicaId,proto3" json:"replica_id,omitempty"`
+	ReplicaId string `protobuf:"bytes,5,opt,name=replica_id,json=replicaId,proto3" json:"replica_id,omitempty"`
+	// Set when a managed database failed to deploy; deployment_id is then empty.
+	ServiceId     string `protobuf:"bytes,6,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10583,6 +10585,13 @@ func (x *Failure) GetRetryable() bool {
 func (x *Failure) GetReplicaId() string {
 	if x != nil {
 		return x.ReplicaId
+	}
+	return ""
+}
+
+func (x *Failure) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
 	}
 	return ""
 }
@@ -16729,14 +16738,16 @@ const file_ownship_agent_v1_agent_proto_rawDesc = "" +
 	"guest_kind\x18\x06 \x01(\x0e2\x1b.ownship.agent.v1.GuestKindR\tguestKind\x12\x1d\n" +
 	"\n" +
 	"replica_id\x18\a \x01(\tR\treplicaId\x12!\n" +
-	"\fbalancer_url\x18\b \x01(\tR\vbalancerUrl\"\x99\x01\n" +
+	"\fbalancer_url\x18\b \x01(\tR\vbalancerUrl\"\xb8\x01\n" +
 	"\aFailure\x12#\n" +
 	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x1c\n" +
 	"\tretryable\x18\x04 \x01(\bR\tretryable\x12\x1d\n" +
 	"\n" +
-	"replica_id\x18\x05 \x01(\tR\treplicaId\"_\n" +
+	"replica_id\x18\x05 \x01(\tR\treplicaId\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x06 \x01(\tR\tserviceId\"_\n" +
 	"\x05State\x12:\n" +
 	"\bprojects\x18\x01 \x03(\v2\x1e.ownship.agent.v1.ProjectStateR\bprojects\x12\x1a\n" +
 	"\bcomplete\x18\x02 \x01(\bR\bcomplete\"\x7f\n" +

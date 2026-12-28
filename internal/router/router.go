@@ -126,16 +126,7 @@ func (r *Router) Handle(ctx context.Context, cmd *agentv1.Command, emit executor
 
 	switch cmd.GetPayload().(type) {
 	case *agentv1.Command_Deploy:
-		deployEmit := emit
-		if rid := cmd.GetDeploy().GetReplicaId(); rid != "" {
-			// A replica has no deployment row, so its failure is keyed by the replica id.
-			deployEmit = func(e *agentv1.Event) error {
-				if f := e.GetError(); f != nil {
-					f.ReplicaId = rid
-				}
-				return emit(e)
-			}
-		}
+		deployEmit := deployFailureEmit(cmd.GetDeploy(), emit)
 		r.run(ctx, cmd.GetDeploy().GetDeploymentId(), deployEmit, func(c context.Context) error {
 			return r.exec.Deploy(c, cmd.GetDeploy(), deployEmit)
 		})
@@ -467,6 +458,20 @@ func tracedEmit(ctx context.Context, emit executors.Emit) executors.Emit {
 
 func ack(id string) *agentv1.Event {
 	return &agentv1.Event{Payload: &agentv1.Event_Ack{Ack: &agentv1.Ack{CommandId: id}}}
+}
+
+// A replica or a database has no deployment row, so its failure is keyed by its own id.
+func deployFailureEmit(d *agentv1.Deploy, emit executors.Emit) executors.Emit {
+	rid, sid := d.GetReplicaId(), d.GetServiceId()
+	if rid == "" && sid == "" {
+		return emit
+	}
+	return func(e *agentv1.Event) error {
+		if f := e.GetError(); f != nil {
+			f.ReplicaId, f.ServiceId = rid, sid
+		}
+		return emit(e)
+	}
 }
 
 func failure(deploymentID string, err error) *agentv1.Event {

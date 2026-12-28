@@ -226,3 +226,53 @@ func TestRefusesAProviderThisAgentLacks(t *testing.T) {
 		t.Fatal("expected an error without a LAN proxy")
 	}
 }
+
+// A tunnel route left behind points straight at the app, past Access: a switch must take it down.
+func TestLeavingTheTunnelUnroutesItsHostnames(t *testing.T) {
+	c := &calls{}
+	m := New(fakeCF{c}, nil, fakeTS{calls: c}, fakeWaker{calls: c}, fakeBal{calls: c}, nil)
+	noLog := func(agentv1.LogStream, string) {}
+	ok := func(string) error { return nil }
+	apply := func(spec *agentv1.EndpointSpec) {
+		t.Helper()
+		c.log = nil
+		if _, err := m.Apply(context.Background(), "wl1", spec, "http://10.0.0.9:3000", nil, noLog, ok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(&agentv1.EndpointSpec{Cloudflare: cf})
+
+	apply(&agentv1.EndpointSpec{Cloudflare: &agentv1.CloudflareTarget{Hostname: "app.example.com", TunnelId: "t1", ApiToken: "tok"}})
+	want := []string{"unwake wl1", "cf unroute www.example.com", "cf route app.example.com t1 dns=true -> http://10.0.0.9:3000"}
+	if !reflect.DeepEqual(c.log, want) {
+		t.Fatalf("dropping a hostname: calls = %v", c.log)
+	}
+
+	apply(&agentv1.EndpointSpec{})
+	if want := []string{"unwake wl1", "cf unroute app.example.com"}; !reflect.DeepEqual(c.log, want) {
+		t.Fatalf("leaving the tunnel: calls = %v", c.log)
+	}
+
+	// Nothing was routed by the last apply, so the next one has nothing to take down.
+	apply(&agentv1.EndpointSpec{})
+	if want := []string{"unwake wl1"}; !reflect.DeepEqual(c.log, want) {
+		t.Fatalf("calls = %v", c.log)
+	}
+}
+
+// A hostname moved to another tunnel is routed there; unrouting it would delete its new DNS record.
+func TestMovingAHostnameToAnotherTunnelKeepsIt(t *testing.T) {
+	c := &calls{}
+	m := New(fakeCF{c}, nil, nil, fakeWaker{calls: c}, fakeBal{calls: c}, nil)
+	one := &agentv1.CloudflareTarget{Hostname: "app.example.com", TunnelId: "t1", ApiToken: "tok"}
+	two := &agentv1.CloudflareTarget{Hostname: "app.example.com", TunnelId: "t2", ApiToken: "tok"}
+	for _, target := range []*agentv1.CloudflareTarget{one, two} {
+		c.log = nil
+		if _, err := m.Apply(context.Background(), "wl1", &agentv1.EndpointSpec{Cloudflare: target}, "http://10.0.0.9:3000", nil, func(agentv1.LogStream, string) {}, func(string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"unwake wl1", "cf route app.example.com t2 dns=true -> http://10.0.0.9:3000"}; !reflect.DeepEqual(c.log, want) {
+		t.Fatalf("calls = %v", c.log)
+	}
+}

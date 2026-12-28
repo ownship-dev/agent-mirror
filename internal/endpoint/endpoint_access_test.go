@@ -146,3 +146,39 @@ func contains(log []string, s string) bool {
 	}
 	return false
 }
+
+// A domain added later (RouteUpdate) must reach the app the same way the endpoint's own routes do.
+func TestRouteTargetIsTheLastApplysFront(t *testing.T) {
+	c := &calls{}
+	m := New(fakeCF{c}, nil, fakeTS{calls: c}, fakeWaker{calls: c}, fakeBal{calls: c}, nil)
+	m.SetGuards(fakeGuards{c})
+	if _, known, guarded := m.RouteTarget("wl1"); known || guarded {
+		t.Fatal("nothing applied yet")
+	}
+	apply := func(spec *agentv1.EndpointSpec) {
+		t.Helper()
+		if _, err := m.Apply(context.Background(), "wl1", spec, "http://10.0.0.9:3000", nil, func(agentv1.LogStream, string) {}, func(string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(&agentv1.EndpointSpec{Id: "ep1", Cloudflare: cf, Access: protected})
+	if target, known, guarded := m.RouteTarget("wl1"); !known || !guarded || target != "http://127.0.0.1:7000" {
+		t.Fatalf("protected: target=%q known=%v guarded=%v", target, known, guarded)
+	}
+	apply(&agentv1.EndpointSpec{Id: "ep1", Cloudflare: cf})
+	if target, known, guarded := m.RouteTarget("wl1"); !known || guarded || target != "http://10.0.0.9:3000" {
+		t.Fatalf("open: target=%q known=%v guarded=%v", target, known, guarded)
+	}
+
+	// After a restart only the stored spec is left: a protected one must refuse a direct route.
+	store := OpenStore("")
+	_ = store.Put("wl2", &agentv1.EndpointSpec{Id: "ep2", Access: protected}, nil)
+	restarted := New(fakeCF{c}, nil, nil, fakeWaker{calls: c}, fakeBal{calls: c}, store)
+	if _, known, guarded := restarted.RouteTarget("wl2"); known || !guarded {
+		t.Fatalf("restarted: known=%v guarded=%v", known, guarded)
+	}
+	restarted.Forget("wl2")
+	if _, known, guarded := restarted.RouteTarget("wl2"); known || guarded {
+		t.Fatal("a forgotten key has no route")
+	}
+}

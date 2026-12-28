@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/ownship/agent/internal/cloudflare"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
@@ -81,6 +82,9 @@ type Manager struct {
 	store  *Store
 	guards Guards
 	infer  Inference
+
+	mu     sync.Mutex
+	routed map[string]string
 }
 
 // SetInference enables model endpoints; without it one is refused rather than exposed without keys.
@@ -97,7 +101,29 @@ func New(cf Cloudflare, lan LAN, ts Tailnet, waker Waker, bal Balancer, store *S
 	if store == nil {
 		store = OpenStore("")
 	}
-	return &Manager{cf: cf, lan: lan, ts: ts, waker: waker, bal: bal, store: store}
+	return &Manager{cf: cf, lan: lan, ts: ts, waker: waker, bal: bal, store: store, routed: map[string]string{}}
+}
+
+// RouteTarget is where key's tunnel and LAN routes point after this run's last apply. Unknown, a
+// key whose stored spec is protected is guarded: a route added then must not go straight to the app.
+func (m *Manager) RouteTarget(key string) (target string, known, guarded bool) {
+	m.mu.Lock()
+	target, known = m.routed[key]
+	m.mu.Unlock()
+	if spec, _, ok := m.store.Get(key); ok {
+		guarded = spec.GetAccess().GetProtected()
+	}
+	return target, known, guarded
+}
+
+func (m *Manager) setRouted(key, target string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if target == "" {
+		delete(m.routed, key)
+		return
+	}
+	m.routed[key] = target
 }
 
 // Last is the spec most recently applied under key, with the health check its waker uses.
@@ -106,7 +132,10 @@ func (m *Manager) Last(key string) (*agentv1.EndpointSpec, *agentv1.HealthcheckC
 }
 
 // Forget drops the record of a key whose routes its owner already removed (a destroyed workload).
-func (m *Manager) Forget(key string) { _ = m.store.Delete(key) }
+func (m *Manager) Forget(key string) {
+	m.setRouted(key, "")
+	_ = m.store.Delete(key)
+}
 
 type Result struct {
 	URL string
@@ -114,8 +143,8 @@ type Result struct {
 	LanCA string
 }
 
-// Apply routes key's traffic as spec says; direct is the workload's own address.
-// An unset Cloudflare target leaves existing tunnel routes alone, as removing them is EndpointRemove's job.
+// Apply routes key's traffic as spec says; direct is the workload's own address. Tunnel routes the
+// last apply made and this spec drops are taken down, so none is left pointing past Access.
 func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointSpec, direct string, health *agentv1.HealthcheckConfig, log Log, phase Phase) (Result, error) {
 	res := Result{URL: direct}
 	cf := spec.GetCloudflare()
@@ -154,6 +183,8 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 	if err != nil {
 		return Result{}, err
 	}
+	m.setRouted(key, routeTarget)
+	m.unrouteDropped(ctx, key, cf, log)
 	if len(hostnames) > 0 && cf.GetApiToken() != "" {
 		if err := phase("configuring Cloudflare routes"); err != nil {
 			return Result{}, err
@@ -189,6 +220,35 @@ func (m *Manager) Apply(ctx context.Context, key string, spec *agentv1.EndpointS
 		log(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "could not save the endpoint, a later update needs a redeploy: "+err.Error())
 	}
 	return res, nil
+}
+
+// unrouteDropped takes down the tunnel routes of the last applied spec that cf no longer has. A
+// spec naming hostnames without a token can't be compared, so it leaves them alone.
+func (m *Manager) unrouteDropped(ctx context.Context, key string, cf *agentv1.CloudflareTarget, log Log) {
+	if len(RoutableHostnames(cf)) > 0 && cf.GetApiToken() == "" {
+		return
+	}
+	last, _, ok := m.store.Get(key)
+	old := last.GetCloudflare()
+	if !ok || old.GetApiToken() == "" {
+		return
+	}
+	keep := map[string]bool{}
+	if cf.GetApiToken() != "" {
+		for _, h := range RoutableHostnames(cf) {
+			keep[h] = true
+		}
+	}
+	for _, h := range RoutableHostnames(old) {
+		if keep[h] {
+			continue
+		}
+		if err := m.cf.Unroute(ctx, TargetFor(old, h)); err != nil {
+			log(agentv1.LogStream_LOG_STREAM_SYSTEM_WARN, "could not remove the tunnel route for "+h+": "+err.Error())
+			continue
+		}
+		log(agentv1.LogStream_LOG_STREAM_SYSTEM, "removed the tunnel route for "+h)
+	}
 }
 
 // front puts the Inference router in front of both targets of a model endpoint, or takes it away.
@@ -398,6 +458,7 @@ func (m *Manager) Remove(ctx context.Context, key string, last *agentv1.Endpoint
 		}
 	}
 	if len(errs) == 0 {
+		m.setRouted(key, "")
 		_ = m.store.Delete(key)
 	}
 	return errors.Join(errs...)

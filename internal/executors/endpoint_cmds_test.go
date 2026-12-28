@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ownship/agent/internal/endpoint"
 	agentv1 "github.com/ownship/agent/internal/gen/ownship/agent/v1"
 )
 
@@ -26,5 +27,17 @@ func TestAnEndpointUpdateIsAnsweredEvenWhenRefused(t *testing.T) {
 				t.Fatalf("err=%v result=%v", err, got)
 			}
 		})
+	}
+}
+
+// A protected workload whose front this run doesn't know must not get a tunnel route straight to the app.
+func TestARouteUpdateNeverBypassesAccess(t *testing.T) {
+	store := endpoint.OpenStore("")
+	_ = store.Put("p1", &agentv1.EndpointSpec{Id: "ep1", Access: &agentv1.AccessPolicy{Protected: true}}, nil)
+	d := &Deployer{services: loadServiceState(""), endpoints: endpoint.New(nil, nil, nil, nil, nil, store)}
+	d.services.set("p1", "http://10.0.0.9:3000")
+	err := d.RouteUpdate(context.Background(), &agentv1.RouteUpdate{ProjectId: "p1", Cloudflare: &agentv1.CloudflareTarget{TunnelId: "t1", ApiToken: "tok"}, Add: []string{"app.example.com"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "Access") {
+		t.Fatalf("err = %v", err)
 	}
 }

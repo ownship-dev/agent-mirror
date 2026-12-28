@@ -617,9 +617,9 @@ func (d *Deployer) RouteUpdate(ctx context.Context, cmd *agentv1.RouteUpdate, em
 	if len(cmd.GetAdd()) == 0 {
 		return nil
 	}
-	service, ok := d.routeService(cmd.GetProjectId())
-	if !ok {
-		return fmt.Errorf("project %s is not running; domain will attach on next deploy", cmd.GetProjectId())
+	service, err := d.routeService(cmd.GetProjectId())
+	if err != nil {
+		return err
 	}
 	for _, h := range cmd.GetAdd() {
 		if err := d.cf.Route(ctx, endpoint.TargetFor(cf, h), service); err != nil {
@@ -629,12 +629,25 @@ func (d *Deployer) RouteUpdate(ctx context.Context, cmd *agentv1.RouteUpdate, em
 	return nil
 }
 
-// routeService is where a project's routes point: its balancer when it has replicas.
-func (d *Deployer) routeService(projectID string) (string, bool) {
-	if u := d.bal.URL(projectID); u != "" {
-		return u, true
+// routeService is where a project's routes point: the front its endpoint last routed through
+// (guard, waker, balancer), else its balancer or the app. A protected one never gets the app itself.
+func (d *Deployer) routeService(projectID string) (string, error) {
+	if d.endpoints != nil {
+		target, known, guarded := d.endpoints.RouteTarget(projectID)
+		if known {
+			return target, nil
+		}
+		if guarded {
+			return "", fmt.Errorf("project %s is protected by Access; the domain attaches on its next deploy", projectID)
+		}
 	}
-	return d.services.get(projectID)
+	if u := d.bal.URL(projectID); u != "" {
+		return u, nil
+	}
+	if u, ok := d.services.get(projectID); ok {
+		return u, nil
+	}
+	return "", fmt.Errorf("project %s is not running; the domain attaches on its next deploy", projectID)
 }
 
 func (d *Deployer) lanRouteUpdate(cmd *agentv1.RouteUpdate, lan *agentv1.LanTarget) error {
@@ -647,11 +660,11 @@ func (d *Deployer) lanRouteUpdate(cmd *agentv1.RouteUpdate, lan *agentv1.LanTarg
 	if len(cmd.GetAdd()) == 0 {
 		return nil
 	}
-	service, ok := d.routeService(cmd.GetProjectId())
-	if !ok {
-		return fmt.Errorf("project %s is not running; LAN routes will attach on next deploy", cmd.GetProjectId())
+	service, err := d.routeService(cmd.GetProjectId())
+	if err != nil {
+		return err
 	}
-	_, err := d.lan.Add(cmd.GetProjectId(), cmd.GetAdd(), service, int(lan.GetHttpsPort()), lan.GetCaDomain())
+	_, err = d.lan.Add(cmd.GetProjectId(), cmd.GetAdd(), service, int(lan.GetHttpsPort()), lan.GetCaDomain())
 	return err
 }
 
